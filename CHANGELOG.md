@@ -2,7 +2,7 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
-## Prochaine version : les vues Année et Liste, le mode « Événements » et l'en-tête des jours v4 du calendrier (demande de Calendar+, 01/12/2026)
+## 0.35.0 : les vues Année et Liste, le mode « Événements » et l'en-tête des jours v4 du calendrier (demande de Calendar+, 01/12/2026)
 
 Troisième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0003-*.patch` de son dépôt, à appliquer sur la 0.34.0). Tout est additif pour l'API : un hôte qui ne demande ni `annee`, ni `liste`, ni `modeSemaine` garde ses trois vues ; le numéro de version est à choisir par GFS.
 
