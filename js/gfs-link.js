@@ -18,6 +18,7 @@
 //   GfsLink.copies()                             // les fonctions dont la copie figée est rangée dans l'app (`copie=` dans l'adresse du cadre, lue tout de suite) : l'éditeur ; [] seule ou sans choix (5.2 point 12)
 //   GfsLink.native(id)                           // { version, src, integrite, forme } : la copie figée que GFS sert pour une bibliothèque native de l'app (choix de la personne), ou null : le CDN de l'app (5.2 point 12)
 //   GfsLink.choose({ types, apps?, titre? })     // la personne désigne un fichier d'une autre app dans l'explorateur de GFS : { app, id, nom, type }, ou null si elle annule (5.4, point 2)
+//   GfsLink.choosePerson({ titre? })             // la personne désigne une personne de l'annuaire du document, dans une fenêtre de GFS : { nom, email, titre, telephone, annuaire } (des textes), ou null si elle annule (5.4, point 16) ; l'app doit déclarer `actions.personnes.choisir`
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
@@ -49,6 +50,7 @@ import { once } from './once.js';
 import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
+import { normalizePerson, normalizeRole } from './person-message.js';
 
 once('gfs-link', import.meta.url);
 
@@ -86,6 +88,8 @@ function normalizeOpening(raw) {
   const reading = normalizeReading(raw.lecture);
   const model = normalizeModel(raw.modele);
   if (model) opening.modele = model;
+  const person = normalizePerson(raw.personne);
+  if (person) opening.personne = person;
   if (importation) opening.importation = importation;
   if (reading) opening.lecture = reading;
   return opening;
@@ -213,7 +217,7 @@ function setExtensions(link, data) {
 // événements. Rien d'autre n'est gardé.
 function applyContext(link, data) {
   if (!isObject(data)) return;
-  link.context = Object.fromEntries(FIXED.filter(name => name in data).map(name => [name, data[name]]));
+  link.context = { ...Object.fromEntries(FIXED.filter(name => name in data).map(name => [name, data[name]])), role: normalizeRole(data.role) };
   link.opening = normalizeOpening(data.ouverture);
   link.storage = normalizeStorage(data.stockage);
   link.known = true;
@@ -420,8 +424,8 @@ function install(link, extension) {
 const failure = (message, code) => Promise.reject(Object.assign(new Error(message), { code }));
 
 // Une demande de lien en cours n'est posée qu'une fois : la même (deux clics pendant que l'explorateur de GFS est ouvert) rend la même promesse, un autre choix en même temps est refusé.
-function shared(link, key, start, alone) {
-  if (alone && [...link.linking.keys()].some(other => other.startsWith(alone) && other !== key)) return failure('Un choix de fichier est déjà en cours', 'GFS_REFUSE');
+function shared(link, key, start, alone, busy = 'Un choix de fichier est déjà en cours') {
+  if (alone && [...link.linking.keys()].some(other => other.startsWith(alone) && other !== key)) return failure(busy, 'GFS_REFUSE');
   if (!link.linking.has(key)) {
     const request = start();
     const settled = () => link.linking.delete(key);
@@ -441,6 +445,16 @@ function choose(link, request) {
   if (request && typeof request.titre === 'string') args.titre = request.titre;
   if (args.types.length === 0) return failure('choose : au moins un type est attendu', 'GFS_REFUSE');
   return shared(link, `choisir:${JSON.stringify(args)}`, () => call(link, 'choisir', args).then(normalizeChoice), 'choisir:');
+}
+
+// Fait désigner à la personne une personne de l'annuaire du document, dans une fenêtre de GFS par-dessus l'app (5.4, point 16). `titre` : le texte que GFS y montre, déjà traduit (120 signes au plus, sur une
+// ligne : GFS en vérifie les limites). Rend { nom, email, titre, telephone, annuaire }, ou null quand la personne annule (ou n'a aucun annuaire à lire : GFS le lui dit). L'app doit déclarer
+// `actions.personnes.choisir` (sinon `GFS_REFUSE`) ; un second choix pendant le premier est refusé, le même (deux clics) rend la même promesse.
+function choosePerson(link, request) {
+  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
+  const args = request && typeof request.titre === 'string' ? { titre: request.titre } : {};
+  return shared(link, `choisirPersonne:${JSON.stringify(args)}`, () => call(link, 'choisirPersonne', args).then(normalizePerson), 'choisirPersonne:',
+    'Un choix de personne est déjà en cours');
 }
 
 // Demande à GFS d'ouvrir le fichier que désigne la clé { app, id, type } (5.4, point 7). Rend `true` quand l'app l'a ouvert, `false` quand la personne a annulé dans l'app. Si l'app visée n'est pas
@@ -557,6 +571,7 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     hideBar: hidden => hideBar(link, hidden),
     install: extension => install(link, extension),
     choose: request => choose(link, request),
+    choosePerson: request => choosePerson(link, request),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     attach: request => attach(link, request),

@@ -491,6 +491,70 @@ test('choose : une seule demande à la fois (la même rend la même promesse), u
   assert.equal(fake.sent.length, before);
 });
 
+test('choosePerson : le titre part tel qu\'il est écrit, la réponse est une personne { nom, email, titre, telephone, annuaire } en textes ; annuler rend null ; une forme sans nom ni adresse vaut null', async () => {
+  const { fake, link } = await hosted();
+  const chosen = link.choosePerson({ titre: 'Taguer une personne' });
+  assert.equal(fake.calls('choisirPersonne').length, 1);
+  assert.deepEqual(fake.calls('choisirPersonne')[0].args, { titre: 'Taguer une personne' });
+  fake.replyTo('choisirPersonne', { nom: ' Anne Martin ', email: 'anne@exemple.org', titre: 'Cheffe de service', telephone: 7, annuaire: 'Siège', ligne: 12, inconnu: 'pas gardé' });
+  assert.deepEqual(await chosen, { nom: 'Anne Martin', email: 'anne@exemple.org', titre: 'Cheffe de service', telephone: '', annuaire: 'Siège' }, 'des textes seulement, rien d\'autre de la fiche');
+  const cancelled = link.choosePerson();
+  assert.deepEqual(fake.calls('choisirPersonne')[1].args, {}, 'sans titre, rien de plus ne part');
+  fake.replyTo('choisirPersonne', null);
+  assert.equal(await cancelled, null);
+  const odd = link.choosePerson({ titre: 12 });
+  assert.deepEqual(fake.calls('choisirPersonne')[2].args, {}, 'un titre qui n\'est pas un texte ne part pas');
+  fake.replyTo('choisirPersonne', { nom: '', email: ' ', titre: 'Chef' });
+  assert.equal(await odd, null, 'ni nom ni adresse : l\'app ne reçoit pas une personne vide');
+});
+
+test('choosePerson : un seul choix à la fois (le même rend la même promesse), un refus garde son code, sans GFS rien ne part', async () => {
+  const { fake, link } = await hosted();
+  const first = link.choosePerson({ titre: 'A' });
+  const same = link.choosePerson({ titre: 'A' });
+  assert.equal(fake.calls('choisirPersonne').length, 1);
+  await assert.rejects(link.choosePerson({ titre: 'B' }), error => error.code === 'GFS_REFUSE' && /choix de personne est déjà en cours/.test(error.message));
+  fake.replyTo('choisirPersonne', { nom: 'Bruno', email: 'bruno@exemple.org' });
+  assert.equal((await first).email, 'bruno@exemple.org');
+  assert.equal((await same).email, 'bruno@exemple.org');
+  const next = link.choosePerson();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('choisirPersonne')[1].id, code: 'GFS_REFUSE', message: 'Cette app ne déclare pas actions.personnes.choisir' });
+  await assert.rejects(next, error => error.code === 'GFS_REFUSE' && /actions\.personnes\.choisir/.test(error.message));
+  const seule = gfs({ search: '?language=fr' });
+  const alone = createGfsLink({ host: seule.host });
+  await alone.ready;
+  await assert.rejects(alone.choosePerson({ titre: 'A' }), /GFS absent/);
+  assert.equal(seule.sent.length, 0);
+});
+
+test('le rôle du contexte (5.2, point 8) : { proprietaire, responsableDe } ; un GFS qui n\'en dit rien, ou une forme inconnue, vaut « on ne sait pas »', async () => {
+  const proved = await hosted({ ...CONTEXT, role: { proprietaire: true, responsableDe: ['espace-rh', '', 3], autre: 'pas gardé' } });
+  assert.deepEqual(proved.link.context().role, { proprietaire: true, responsableDe: ['espace-rh'] });
+  const editor = await hosted({ ...CONTEXT, role: { proprietaire: false, responsableDe: [] } });
+  assert.equal(editor.link.context().role.proprietaire, false);
+  for (const odd of [undefined, null, 'oui', { proprietaire: 'oui' }, { proprietaire: 1, responsableDe: 'x' }]) {
+    const { link } = await hosted({ ...CONTEXT, role: odd });
+    assert.deepEqual(link.context().role, { proprietaire: null, responsableDe: [] }, JSON.stringify(odd));
+  }
+  const { role, ...before } = CONTEXT;
+  assert.deepEqual((await hosted(before)).link.context().role, { proprietaire: null, responsableDe: [] }, 'un GFS d\'avant ne dit pas le rôle');
+  proved.link.context().role.proprietaire = false;
+  assert.equal(proved.link.context().role.proprietaire, true, 'l\'app lit une copie');
+});
+
+test('l\'ouverture « personne » (5.2, point 3 ; 5.4, point 16) : la personne que la fiche de l\'annuaire envoie est gardée en textes ; sans personne utilisable rien de plus', async () => {
+  const sent = { fichier: null, type: null, dossier: '', raison: 'personne', personne: { nom: 'Anne Martin', email: 'anne@exemple.org', titre: '', telephone: '01 23', annuaire: 'Siège', ligne: 4 } };
+  const { fake, link } = await hosted({ ...CONTEXT, ouverture: sent });
+  assert.deepEqual(link.opening(), { fichier: null, type: '', dossier: '', raison: 'personne', personne: { nom: 'Anne Martin', email: 'anne@exemple.org', titre: '', telephone: '01 23', annuaire: 'Siège' } });
+  const seen = [];
+  link.onOpen(opening => seen.push(opening));
+  fake.deliver({ gfs: 0, type: 'appel', id: 90, nom: 'ouvrir', args: { ...sent, personne: { nom: 'Bruno', email: 'bruno@exemple.org' } } });
+  assert.equal(seen.at(-1).raison, 'personne');
+  assert.deepEqual(seen.at(-1).personne, { nom: 'Bruno', email: 'bruno@exemple.org', titre: '', telephone: '', annuaire: '' });
+  const empty = await hosted({ ...CONTEXT, ouverture: { ...sent, personne: { titre: 'Chef' } } });
+  assert.equal('personne' in empty.link.opening(), false);
+});
+
 test('openFile : la clé part en { app, fichier: { id, type } } ; la réponse dit si l\'app a ouvert ; un fichier disparu garde son code', async () => {
   const { fake, link } = await hosted();
   const opened = link.openFile({ app: 'publipostage', id: 16, type: 'document', nom: 'pas envoyé' });

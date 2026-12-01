@@ -2,6 +2,15 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.32.0 : choisir une personne de l'annuaire, recevoir une personne, et savoir si l'on est propriétaire (01/12/2026)
+
+Trois manques que les apps de GFS attendaient du kit (consignes de GFS : Publipostage+ 109 et 113, Grist-BI 030 et 031). Tout est additif : une app qui n'adopte rien ne change pas.
+
+- **`GfsLink.choosePerson({ titre? })`** (contrats de GFS 5.4, point 16) : GFS ouvre « Choisir une personne dans l'annuaire », une fenêtre à lui par-dessus l'app, et rend `{ nom, email, titre, telephone, annuaire }` (des textes, vides quand l'annuaire ne les dit pas, **jamais un autre champ de la fiche**), ou `null` quand la personne annule ou n'a aucun annuaire à lire. `titre` : le texte de la fenêtre, déjà traduit (120 signes au plus, sur une ligne : GFS en vérifie les limites). L'app doit déclarer `actions.personnes.choisir` dans son manifeste, sinon `GFS_REFUSE` ; un second choix pendant le premier est refusé (« Un choix de personne est déjà en cours »), le même (deux clics) rend la même promesse. Sans GFS (app seule), la promesse est rejetée comme `choose` : l'app n'appelle la fonction que `hosted`, et un « @ » reste du texte ailleurs. Une réponse sans nom ni adresse vaut `null`.
+- **L'ouverture `personne`** (5.2, point 3) : quand la personne clique « Insérer dans… » sur la fiche d'une personne de l'annuaire, `opening()` et l'argument de `onOpen` portent `{ fichier: null, type: '', dossier: '', raison: 'personne', personne: { nom, email, titre, telephone, annuaire } }` ; l'app pose la personne là où elle l'attend et le dit. Sans personne utilisable (ni nom ni adresse), la clé `personne` manque.
+- **`GfsLink.context().role`** (5.2, point 8) : `{ proprietaire, responsableDe }`. `proprietaire` vaut `true` ou `false` quand GFS l'a prouvé, `null` sinon (GFS d'avant, preuve en cours, pas de réponse : l'app fait comme pour « non ») ; `responsableDe` : les clés d'espace dont la personne est responsable. Le kit gardait seulement les champs fixes du contexte, `role` n'y passait pas : la fenêtre de mise à jour des noms de Grist-BI ne s'ouvrait jamais dans GFS. Lu une fois, à l'arrivée du contexte (GFS attend la preuve 1,5 s au plus).
+- **Essais** : `test/gfs-link.test.mjs` (la demande et la réponse de `choosePerson`, l'annulation, un seul choix à la fois, sans GFS ; le rôle et ses formes inconnues ; l'ouverture `personne`). **`KIT_VERSION`** suit.
+
 ## 0.31.0 : le secours d'un CDN, c'est la copie de GFS (25/11/2026)
 
 Choix du porteur de GFS (25/11, « oui très bien, la copie figée en back-up ») : quand le CDN d'une bibliothèque échoue ou tarde, l'app charge **la copie de GFS**, jamais un deuxième CDN. Mesuré sous Firefox 160 (faits vérifiés 163 et 170 de GFS) : l'événement `error` d'une balise est le même pour un hôte mort, des octets refusés par l'empreinte et une adresse que la politique ne nomme pas ; un hôte muet ne lève rien.
