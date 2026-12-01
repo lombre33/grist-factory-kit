@@ -13,7 +13,7 @@ Troisième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0003
 - **Feuille** : `.cal` devient un conteneur (`container: cal / inline-size`) : les cartes passent en onglets sous 900 px de large. `.cal-tete*`, `.cal-carte*`, `.cal-cartes*`, `.cal-onglet*`, `.cal-an-*`, `.cal-agenda-*`, `.cal-affiche` (et ses six motifs), les pictogrammes du lieu et de « Ajouter » en masques ; des jetons seulement.
 - **Essais** : sous Node, `test/calendrier-vues.test.mjs` (neuf, 10 essais : cartes, année, liste, sous les trois fuseaux), la navigation et le titre de l'année et de la liste, `categorie` et `lieu` ; dans le navigateur, `navigateur/scenarios-calendrier-vues.mjs` (12 essais : l'en-tête et son coin, les cartes et leur glisser, les onglets du cadre étroit, l'Année et ses dépôts, la Liste groupée et sa suite, la lecture seule), et les contrastes des trois nouvelles vues en clair et en sombre (`scenarios-calendrier-rendu.mjs`). Les essais qui lisaient l'ancien contrat ont changé exprès : `VUES` à cinq, l'objet événement avec `categorie` et `lieu`, la première heure écrite, la bande « Journée », `etat()` avec `vues`.
 
-## Prochaine version, suite : la grille du calendrier sans faux tableau, les onglets des jours au clavier (demande de Calendar+, 01/12/2026)
+## 0.36.0 : la grille du calendrier sans faux tableau, les onglets des jours au clavier (demande de Calendar+, 01/12/2026)
 
 Quatrième correctif de Calendar+ (`docs/demandes-gfs/0004-*.patch` de son dépôt, à appliquer après le 0003). Rien ne change dans l'API ; relevé par l'audit gwaudit de Calendar+ (axe-core).
 
