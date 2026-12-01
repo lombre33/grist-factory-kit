@@ -2,6 +2,18 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## Prochaine version : le calendrier laisse à l'hôte sa barre, sa fiche en bulle et sa bulle de création (demande de Calendar+, 01/12/2026)
+
+Demande de Calendar+ (maquette v4.1 validée par son porteur le 01/12, lots B et C de son `docs/plan.md`, section 8) : l'hôte dessine **une barre unique** (la sienne, avec sa recherche, Annuler / Rétablir et ses menus), ouvre la fiche d'un événement **dans une bulle près de lui**, et crée dans **sa propre bulle**. Tout est additif : un hôte qui ne change rien (Tuesday) garde la barre, la saisie rapide et les rappels d'avant ; le numéro de version est à choisir par GFS.
+
+- **`options.barre: false`** : le module ne dessine plus sa barre. **`etat()`** rend `{ vue, jourCourant, titre, debut, fin, sansDate, plateau }` ; **`naviguer(sens)`**, **`changerVue(vue)`**, **`basculerPlateau(ouvert?)`** (et `aller`, `aujourdhui`) rendent l'état d'après. Une vue inconnue, un sens nul ou un jour illisible ne changent rien.
+- **`onEtat`** porte l'état complet (avant : `{ vue, jourCourant }` seulement ; les deux champs restent). Il est toujours appelé au seul changement de vue ou de jour.
+- **`onOuvrir(id, { ancre })`** : l'élément cliqué (barre, bloc, puce), ou la case du jour depuis la liste « +n ». Un hôte qui ne lit que `id` ne voit rien changer.
+- **`options.saisie: 'hote'`** et **`onCreer({ debut, fin, ancre })`** : à la place de la saisie rapide. Un jour : ce jour, sa case pour ancre ; une heure : le quart d'heure et une heure de durée, un bloc fantôme (`.cal-fantome`) pour ancre, gardé tant que la promesse rendue n'est pas tenue.
+- **Noyau** : `periodeDe(vue, jour, premier)` (`noyau/navigation.js`), `titreDeLaPeriode(vue, jour, langue, premier)` (`noyau/format.js`, désormais la source du titre de la barre du module), `creneau(jour, minute, duree)` (`noyau/horaire.js`).
+- **Feuille** : `.cal-en-creation` et `.cal-fantome`, des jetons seulement.
+- **Essais** : `test/calendrier-navigation.test.mjs` et `test/calendrier-horaire.test.mjs` (la période, son titre en français et en anglais, le créneau à cheval sur minuit, sous les trois fuseaux) ; dans le navigateur, `navigateur/scenarios-calendrier-hote.mjs` (17 essais : la grille sans barre, la porte et ce qu'elle ignore, le plateau, l'état complet depuis la barre du module, l'ancre de chaque ouverture, la création par l'hôte au clic, au clavier, dans la grille horaire et la bande des jours entiers, la marque qui suit la promesse, la lecture seule, la saisie rapide gardée sans l'option). Trois essais des gestes lisaient `onEtat` à l'égalité stricte : ils lisent maintenant l'état complet.
+
 ## 0.32.0 : choisir une personne de l'annuaire, recevoir une personne, et savoir si l'on est propriétaire (01/12/2026)
 
 Trois manques que les apps de GFS attendaient du kit (consignes de GFS : Publipostage+ 109 et 113, Grist-BI 030 et 031). Tout est additif : une app qui n'adopte rien ne change pas.

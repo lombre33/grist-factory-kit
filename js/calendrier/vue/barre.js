@@ -1,6 +1,6 @@
-// La barre du haut : précédent / suivant, le titre de la période, « Aujourd'hui », le choix de la vue, le plateau « Sans date ».
+// La barre du haut : précédent / suivant, le titre de la période, « Aujourd'hui », le choix de la vue, le plateau « Sans date ». Un hôte qui dessine la sienne (options.barre : false)
+// reçoit le même titre et le même état par onEtat et etat().
 import { h } from '../lien-kit.js';
-import { libelleJour, majuscule, titreDeSemaine, titreDuMois } from '../noyau/format.js';
 
 function bouton(classe, texte, { aria, actif, desactive, titre, action, pressed }) {
   return h('button', {
@@ -21,9 +21,7 @@ function choixDeVue(ctx) {
   return h('div', { class: 'cal-vues', role: 'group', 'aria-label': ctx.t('cal.vues') }, vue('mois'), vue('semaine'), vue('jour'));
 }
 
-export function construireBarre(ctx, { jours }) {
-  const titres = { semaine: () => titreDeSemaine(jours, ctx.langue), jour: () => majuscule(libelleJour(ctx.etat.jour, ctx.langue)), mois: () => titreDuMois(ctx.etat.jour, ctx.langue) };
-  const titre = titres[ctx.etat.vue]();
+export function construireBarre(ctx, { titre }) {
   const nombre = ctx.modele.sansDate.length;
   return h('div', { class: 'cal-barre' },
     fleche(-1, ctx),

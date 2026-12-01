@@ -1,9 +1,11 @@
 // La grille horaire des vues Semaine et Jour : 24 heures de haut, une colonne par jour, des blocs placés à leur heure (côte à côte quand ils se chevauchent), glisser pour changer le
-// jour et l'heure (au quart d'heure), clic dans une colonne vide pour ajouter à cette heure.
+// jour et l'heure (au quart d'heure), clic dans une colonne vide pour ajouter à cette heure (dans la saisie rapide, ou dans la bulle de l'hôte, ancrée à un bloc fantôme d'une heure).
 import { h } from '../lien-kit.js';
-import { arrondir, blocsDuJour, enHeure, MINUTES_PAR_JOUR } from '../noyau/horaire.js';
+import { arrondir, blocsDuJour, creneau, enHeure, MINUTES_PAR_JOUR } from '../noyau/horaire.js';
 import { accepterLeDepot, rendreGlissable } from './glisser.js';
-import { ouvrirSaisie } from './saisie.js';
+import { demanderCreation } from './saisie.js';
+
+const DUREE_DU_FANTOME = 60;
 
 export const HEURE_AU_DEFILEMENT = 7;
 const HEURES = Array.from({ length: 24 }, (_, i) => i);
@@ -17,7 +19,7 @@ function minuteSousLeCurseur(colonne, y) {
 function construireBloc(ctx, bloc, jour, colonne) {
   const evenement = bloc.evenement;
   const modifiable = !ctx.lectureSeule && evenement.modifiable;
-  const ouvrir = () => ctx.ouvrir(evenement.id);
+  const ouvrir = () => ctx.ouvrir(evenement.id, element);
   const element = h('div', {
     class: `cal-bloc${modifiable ? '' : ' cal-grise'}`, role: 'button', tabindex: '0', dataset: { id: String(evenement.id) },
     title: modifiable ? evenement.titre : `${evenement.titre} · ${ctx.t(ctx.lectureSeule ? 'cal.lectureSeule' : 'cal.nonModifiable')}`,
@@ -32,6 +34,17 @@ function construireBloc(ctx, bloc, jour, colonne) {
   return element;
 }
 
+// Le bloc fantôme d'une création demandée à l'hôte : où l'événement prendra place, le temps que sa bulle reste ouverte. Rien à cliquer : l'ancre de la bulle, et un repère.
+function construireFantome(ctx, colonne, minute) {
+  const duree = Math.min(DUREE_DU_FANTOME, MINUTES_PAR_JOUR - minute);
+  const fantome = h('div', {
+    class: 'cal-bloc cal-fantome', 'aria-hidden': 'true',
+    vars: { '--cal-debut': (minute / MINUTES_PAR_JOUR) * 100, '--cal-duree': (duree / MINUTES_PAR_JOUR) * 100, '--cal-rang': 0, '--cal-rangs': 1 },
+  }, h('span', { class: 'cal-heure' }, enHeure(minute)), ' ', ctx.t('cal.sansTitre'));
+  colonne.append(fantome);
+  return fantome;
+}
+
 function construireColonne(ctx, jour) {
   const aujourdhui = jour === ctx.aujourdhui();
   const colonne = h('div', { class: `cal-colonne${aujourdhui ? ' cal-aujourdhui-fond' : ''}`, dataset: { jour } });
@@ -41,7 +54,8 @@ function construireColonne(ctx, jour) {
     const minute = Math.floor(minuteSousLeCurseur(colonne, clic.clientY) / 15) * 15;
     const rect = colonne.getBoundingClientRect();
     const pointe = { getBoundingClientRect: () => ({ left: rect.left, top: clic.clientY, width: rect.width, height: 0, bottom: clic.clientY }) };
-    ouvrirSaisie(ctx, { jour, cellule: pointe, debut: `${jour}T${enHeure(minute)}`, decalage: 0 });
+    const { debut, fin } = creneau(jour, minute);
+    demanderCreation(ctx, { jour, cellule: pointe, debut, fin, decalage: 0, fantome: () => construireFantome(ctx, colonne, minute) });
   });
   colonne.addEventListener('dragover', glisser => {
     if (!ctx.glisse.courant) return;

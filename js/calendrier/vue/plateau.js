@@ -9,7 +9,7 @@ export function construirePlateau(ctx) {
     const puce = h('div', {
       class: `cal-puce${modifiable ? '' : ' cal-grise'}`, role: 'button', tabindex: '0', title: modifiable ? undefined : ctx.t(peutGlisser ? 'cal.nonModifiable' : 'cal.lectureSeule'),
       'aria-disabled': modifiable ? undefined : 'true', dataset: { id: String(evenement.id) },
-      on: { click: () => ctx.ouvrir(evenement.id), keydown: touche => { if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); ctx.ouvrir(evenement.id); } } },
+      on: { click: () => ctx.ouvrir(evenement.id, puce), keydown: touche => { if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); ctx.ouvrir(evenement.id, puce); } } },
     }, evenement.titre || ctx.t('cal.sansTitre'));
     if (modifiable) rendreGlissable(puce, { id: evenement.id, jours: null, zone: null, glisse: ctx.glisse });
     ctx.appliquerCouleur(puce, evenement);

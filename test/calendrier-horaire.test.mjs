@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enMinutes, enHeure, arrondir, blocDuJour, toutesLaJournee, blocsDuJour, deplacerHoraire, PAS } from '../js/calendrier/noyau/horaire.js';
+import { enMinutes, enHeure, arrondir, blocDuJour, toutesLaJournee, blocsDuJour, creneau, deplacerHoraire, PAS } from '../js/calendrier/noyau/horaire.js';
 import { normaliser } from '../js/calendrier/noyau/evenements.js';
 
 const evenements = lignes => normaliser(lignes).evenements;
@@ -123,4 +123,11 @@ test('deplacerHoraire : sans fin, une heure de durée est écrite ; sans heure o
 
 test('deplacerHoraire : une ligne non modifiable ne bouge pas', () => {
   assert.equal(deplacerHoraire(e({ id: 1, debut: '2026-11-03T09:00', modifiable: false }), saisi('2026-11-03', 540), saisi('2026-11-03', 600)), null);
+});
+
+test('creneau : la création dans la grille horaire, une heure par défaut, quitte à finir le lendemain', () => {
+  assert.deepEqual(creneau('2026-11-04', 14 * 60), { debut: '2026-11-04T14:00', fin: '2026-11-04T15:00' });
+  assert.deepEqual(creneau('2026-11-04', 9 * 60 + 45, 30), { debut: '2026-11-04T09:45', fin: '2026-11-04T10:15' });
+  assert.deepEqual(creneau('2026-11-04', 0), { debut: '2026-11-04T00:00', fin: '2026-11-04T01:00' });
+  assert.deepEqual(creneau('2026-12-31', 23 * 60 + 30), { debut: '2026-12-31T23:30', fin: '2027-01-01T00:30' });
 });

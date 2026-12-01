@@ -8,7 +8,8 @@ export function ouvrirListeDuJour(ctx, { jour, cellule }) {
   const couche = ctx.flottant;
   couche.querySelectorAll('.cal-liste').forEach(liste => liste.remove());
   const lignes = evenementsDuJour(ctx.modele.evenements, jour).map(evenement => {
-    const ouvrir = () => { fermer(); ctx.ouvrir(evenement.id); };
+    // La liste se ferme : l'ancre donnée à l'hôte est la case du jour, qui reste.
+    const ouvrir = () => { fermer(); ctx.ouvrir(evenement.id, cellule); };
     const ligne = h('div', { class: 'cal-liste-ligne', role: 'button', tabindex: '0', on: { click: ouvrir, keydown: touche => { if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); ouvrir(); } } } },
       evenement.heureDebut ? [h('span', { class: 'cal-heure' }, evenement.heureDebut), ' '] : null, evenement.titre || ctx.t('cal.sansTitre'));
     ctx.appliquerCouleur(ligne, evenement);

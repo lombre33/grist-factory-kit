@@ -62,6 +62,12 @@ function depuisAbsolu(total) {
   return `${jourDepuisNumero(jour)}T${enHeure(total - jour * MINUTES_PAR_JOUR)}`;
 }
 
+// Le créneau d'une création dans la grille horaire (options.saisie : 'hote') : de la minute cliquée, une heure par défaut, quitte à finir le lendemain. Rend { debut, fin }.
+export function creneau(jour, minute, duree = DUREE_PAR_DEFAUT) {
+  const debut = absolu(jour, minute);
+  return { debut: depuisAbsolu(debut), fin: depuisAbsolu(debut + duree) };
+}
+
 // Déplacer un événement avec heure : le point saisi (jour, minute) va au point déposé ; début et fin se décalent du même nombre de minutes, arrondi au pas. Rend { id, debut, fin } ou null.
 // Un événement sans heure déposé dans la grille horaire reçoit l'heure déposée et une heure de durée.
 export function deplacerHoraire(evenement, saisi, depose) {

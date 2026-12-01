@@ -7,7 +7,7 @@ import { libelleJour, nomCourt, numeroDuJour, premierDuMoisAffiche } from '../no
 import { placerSemaine } from '../noyau/placement.js';
 import { accepterDepots, rendreGlissable } from './glisser.js';
 import { ouvrirListeDuJour } from './liste-jour.js';
-import { ouvrirSaisie } from './saisie.js';
+import { demanderCreation } from './saisie.js';
 
 const surTouche = action => touche => {
   if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); action(); }
@@ -21,7 +21,7 @@ export function construireEvenement(ctx, segment, jours, zone) {
     class: classes.filter(Boolean).join(' '), role: 'button', tabindex: '0', dataset: { id: String(evenement.id) },
     title: modifiable ? evenement.titre : `${evenement.titre} · ${ctx.t(ctx.lectureSeule ? 'cal.lectureSeule' : 'cal.nonModifiable')}`,
     vars: { '--cal-col': segment.colDebut + 1, '--cal-span': segment.colFin - segment.colDebut + 1, '--cal-piste': segment.piste + 2 },
-    on: { click: () => ctx.ouvrir(evenement.id), keydown: surTouche(() => ctx.ouvrir(evenement.id)) },
+    on: { click: () => ctx.ouvrir(evenement.id, element), keydown: surTouche(() => ctx.ouvrir(evenement.id, element)) },
   }, !segment.prolongeAvant && evenement.heureDebut ? [h('span', { class: 'cal-heure' }, evenement.heureDebut), ' '] : null, evenement.titre || ctx.t('cal.sansTitre'));
   if (modifiable) rendreGlissable(element, { id: evenement.id, jours, zone, glisse: ctx.glisse });
   ctx.appliquerCouleur(element, evenement);
@@ -31,7 +31,7 @@ export function construireEvenement(ctx, segment, jours, zone) {
 function construireJour(ctx, { jour, dansLeMois }, colonne) {
   const aujourdhui = jour === ctx.aujourdhui();
   const peutAjouter = ctx.peutAjouter();
-  const ajouter = () => { if (peutAjouter) ouvrirSaisie(ctx, { jour, cellule: fond }); };
+  const ajouter = () => { if (peutAjouter) demanderCreation(ctx, { jour, cellule: fond }); };
   const nom = ctx.etat.vue === 'semaine' ? `${nomCourt(jour, ctx.langue)} ` : '';
   const debutDeMois = jour.endsWith('-01') && ctx.etat.vue === 'mois' ? ` ${premierDuMoisAffiche(jour, ctx.langue)}` : '';
   const fond = h('div', {

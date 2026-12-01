@@ -4,7 +4,7 @@ import { semaineDeLaLigne } from '../noyau/dates.js';
 import { toutesLaJournee } from '../noyau/horaire.js';
 import { construireHoraire } from './horaire.js';
 import { accepterDepots } from './glisser.js';
-import { ouvrirSaisie } from './saisie.js';
+import { demanderCreation } from './saisie.js';
 import { construireEvenement, construireZone } from './semaines.js';
 
 const BARRES_DE_LA_BANDE = 3;
@@ -24,7 +24,7 @@ function bandeJour(ctx, jour) {
     const segment = { evenement, colDebut: 0, colFin: 0, piste: 0, prolongeAvant: false, prolongeApres: false };
     bande.append(construireEvenement(ctx, segment, jours, bande));
   }
-  bande.addEventListener('click', clic => { if (clic.target === bande && ctx.peutAjouter()) ouvrirSaisie(ctx, { jour, cellule: bande, decalage: 0 }); });
+  bande.addEventListener('click', clic => { if (clic.target === bande && ctx.peutAjouter()) demanderCreation(ctx, { jour, cellule: bande, decalage: 0 }); });
   accepterDepots(bande, jours, ctx.glisse, { survol: cible => bande.classList.toggle('cal-survol', Boolean(cible)), depose: () => ctx.deposer(jour) });
   return h('div', { class: 'cal-ligne cal-bande' }, h('div', { class: 'cal-sem' }), bande);
 }

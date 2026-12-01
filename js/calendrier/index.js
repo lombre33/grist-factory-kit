@@ -1,18 +1,21 @@
 // La porte d'entrée du module de calendrier, accordée avec Tuesday (consigne 006 de GFS) :
-//   const calendrier = creerCalendrier({ onOuvrir, onDeplacer, onAjouter, onEtat });
+//   const calendrier = creerCalendrier({ onOuvrir, onDeplacer, onAjouter, onCreer, onEtat });
 //   conteneur.append(calendrier.element);
 //   calendrier.definir({ lignes, options });     // à rappeler à chaque changement de données
-// Rend { element, definir, aller, aujourdhui, detruire }. Le module ne parle jamais à Grist : il reçoit des lignes ({ id, titre, debut, fin, avecHeure, statut, couleur, responsables,
-// modifiable }, dates en AAAA-MM-JJ ou AAAA-MM-JJTHH:mm) et rend des gestes par les rappels, que l'hôte exécute (docs/plan.md, section 3).
-//   onOuvrir(id) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient) · onAjouter({ debut, titre }) -> promesse · onEtat({ vue, jourCourant })
-// options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes.
+// Rend { element, definir, aller, aujourdhui, naviguer, changerVue, basculerPlateau, etat, detruire }. Le module ne parle jamais à Grist : il reçoit des lignes ({ id, titre, debut, fin,
+// avecHeure, statut, couleur, responsables, modifiable }, dates en AAAA-MM-JJ ou AAAA-MM-JJTHH:mm) et rend des gestes par les rappels, que l'hôte exécute (docs/plan.md, section 3).
+//   onOuvrir(id, { ancre }) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient) · onAjouter({ debut, titre }) -> promesse
+//   onCreer({ debut, fin, ancre }) -> promesse (options.saisie : 'hote') · onEtat({ vue, jourCourant, titre, debut, fin, sansDate, plateau })
+// options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes,
+//   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer).
 import { h } from './lien-kit.js';
 import { creerTraduction } from './textes.js';
 import { aujourdhui as aujourdhuiDe, estJour } from './noyau/dates.js';
 import { deplacer } from './noyau/deplacement.js';
 import { deplacerHoraire } from './noyau/horaire.js';
 import { normaliser } from './noyau/evenements.js';
-import { jourInitial, lignesDeLaVue, vueValide, voisin } from './noyau/navigation.js';
+import { titreDeLaPeriode } from './noyau/format.js';
+import { jourInitial, lignesDeLaVue, periodeDe, VUES, vueValide, voisin } from './noyau/navigation.js';
 import { construireBarre } from './vue/barre.js';
 import { HEURE_AU_DEFILEMENT } from './vue/horaire.js';
 import { construirePlateau } from './vue/plateau.js';
@@ -86,7 +89,7 @@ function creerRendu(element, ctx) {
   function dessiner() {
     const { etat, modele } = ctx;
     const lignesDeVue = lignesDeLaVue(etat.vue, etat.jour, premierJourValide(ctx.options.debutSemaine));
-    const barre = construireBarre(ctx, { jours: lignesDeVue[0].map(cellule => cellule.jour) });
+    const barre = ctx.options.barre === false ? null : construireBarre(ctx, { titre: ctx.etatComplet().titre });
     const defile = element.querySelector('.cal-heures');
     const hautDefile = defile ? defile.scrollTop : null;
     const principal = etat.vue === 'mois' ? construireGrille(ctx, lignesDeVue) : construireVueHoraire(ctx, lignesDeVue[0]);
@@ -122,6 +125,25 @@ function creerRendu(element, ctx) {
   };
 }
 
+// L'état que l'hôte lit pour dessiner sa barre : la vue, le jour, le titre et les bornes de la période, le nombre de lignes sans date et si leur plateau est ouvert.
+function etatDe({ etat, options, modele, langue }) {
+  const premier = premierJourValide(options.debutSemaine);
+  const sansDate = modele.sansDate.length;
+  return { vue: etat.vue, jourCourant: etat.jour, titre: titreDeLaPeriode(etat.vue, etat.jour, langue, premier), ...periodeDe(etat.vue, etat.jour, premier), sansDate, plateau: Boolean(etat.plateau && sansDate) };
+}
+
+// Ce que l'hôte peut faire depuis sa propre barre (options.barre : false). Chaque geste rend l'état d'après ; un changement de vue ou de jour appelle aussi onEtat, comme depuis la barre du module.
+function porteDeLaBarre(ctx, lire) {
+  return {
+    aller: jour => { ctx.aller(jour); return lire(); },
+    aujourdhui: () => { ctx.aller(ctx.aujourdhui()); return lire(); },
+    naviguer: sens => { const pas = Math.sign(Number(sens)); if (pas) ctx.naviguer(pas); return lire(); },
+    changerVue: vue => { if (VUES.includes(vue)) ctx.changerVue(vue); return lire(); },
+    basculerPlateau: ouvert => { ctx.basculerPlateau(ouvert); return lire(); },
+    etat: lire,
+  };
+}
+
 export function creerCalendrier(rappels = {}) {
   let options = {};
   const etat = { vue: 'mois', jour: jourInitial(undefined, undefined), plateau: false };
@@ -143,31 +165,37 @@ export function creerCalendrier(rappels = {}) {
     remodeler();
     rendu.rendre();
   };
-  const notifier = () => { if (typeof rappels.onEtat === 'function') rappels.onEtat({ vue: etat.vue, jourCourant: etat.jour }); };
+  const lire = () => etatDe({ etat, options, modele, langue: traduction.language });
+  const notifier = () => { if (typeof rappels.onEtat === 'function') rappels.onEtat(lire()); };
   const lectureSeule = () => Boolean(options.lectureSeule) || typeof rappels.onDeplacer !== 'function';
+  const parHote = () => options.saisie === 'hote';
   const deplacements = creerDeplacements({ rappels, glisse, lectureSeule, lire: () => modele, surcharger });
 
   const ctx = {
     etat,
     glisse,
+    creation: { finir: null },
     get options() { return options; },
     get modele() { return modele; },
     get langue() { return traduction.language; },
     get flottant() { return rendu.flottant; },
     capacite: () => rendu.capacite(),
     get lectureSeule() { return lectureSeule(); },
+    get parHote() { return parHote(); },
     t: (cle, variables) => traduction.t(cle, variables),
     aujourdhui: () => aujourdhuiDe(options.maintenant),
-    peutAjouter: () => typeof rappels.onAjouter === 'function' && !options.lectureSeule,
-    ouvrir: id => { if (typeof rappels.onOuvrir === 'function') rappels.onOuvrir(id); },
+    etatComplet: lire,
+    peutAjouter: () => typeof (parHote() ? rappels.onCreer : rappels.onAjouter) === 'function' && !options.lectureSeule,
+    ouvrir: (id, ancre) => { if (typeof rappels.onOuvrir === 'function') rappels.onOuvrir(id, { ancre }); },
     ajouter: async demandeAjout => { if (await rappels.onAjouter(demandeAjout) === false) throw new Error('refusé'); },
+    creer: demandeCreation => rappels.onCreer(demandeCreation),
     deposer: deplacements.deposer,
     deposerHoraire: deplacements.deposerHoraire,
     appliquerCouleur,
     naviguer(sens) { ctx.aller(voisin(etat.vue, etat.jour, sens)); },
     aller(jour) { if (estJour(jour)) { etat.jour = jour; notifier(); rendu.rendre(); } },
     changerVue(vue) { etat.vue = vueValide(vue); notifier(); rendu.rendre(); },
-    basculerPlateau() { etat.plateau = !etat.plateau; rendu.rendre(); },
+    basculerPlateau(ouvert) { etat.plateau = typeof ouvert === 'boolean' ? ouvert : !etat.plateau; rendu.rendre(); },
   };
 
   rendu = creerRendu(element, ctx);
@@ -183,8 +211,7 @@ export function creerCalendrier(rappels = {}) {
       remodeler();
       rendu.rendre();
     },
-    aller: jour => ctx.aller(jour),
-    aujourdhui: () => ctx.aller(ctx.aujourdhui()),
+    ...porteDeLaBarre(ctx, lire),
     detruire() { rendu.arreter(); element.remove(); element.replaceChildren(); surcharges.clear(); },
   };
 }
