@@ -62,6 +62,32 @@ function depuisAbsolu(total) {
   return `${jourDepuisNumero(jour)}T${enHeure(total - jour * MINUTES_PAR_JOUR)}`;
 }
 
+// La plage des heures montrées (options.plageHoraire : { debut: 8, fin: 20 }) : des heures entières, 0 ≤ debut < fin ≤ 24 ; sinon la journée entière (le défaut).
+export function plageValide(plage) {
+  const { debut, fin } = plage && typeof plage === 'object' ? plage : {};
+  return Number.isInteger(debut) && Number.isInteger(fin) && debut >= 0 && fin <= 24 && debut < fin ? { debut, fin } : { debut: 0, fin: MINUTES_PAR_JOUR / 60 };
+}
+
+// Où poser un bloc (ses minutes du jour) dans la plage : `haut` et `hauteur` en minutes depuis le début de la plage. Un bloc tout entier hors de la plage n'est jamais caché : il est
+// posé contre le bord, d'un pas de haut, et `hors` dit de quel côté ('avant' ou 'apres', null sinon).
+export function dansLaPlage({ debut, fin }, plage) {
+  const [min, max] = [plage.debut * 60, plage.fin * 60];
+  if (fin <= min) return { haut: 0, hauteur: PAS, hors: 'avant' };
+  if (debut >= max) return { haut: max - min - PAS, hauteur: PAS, hors: 'apres' };
+  const haut = Math.max(debut, min) - min;
+  return { haut, hauteur: Math.max(PAS, Math.min(fin, max) - min - haut), hors: null };
+}
+
+// Étirer un bloc par son bas : la fin passe à `minuteFin` du jour `jour` (au pas), jamais avant le début plus un pas ; le début ne bouge pas. Rend { id, debut, fin } ou null
+// (pas modifiable, sans heure, ou rien ne change).
+export function etirerHoraire(evenement, jour, minuteFin) {
+  if (evenement.modifiable === false || evenement.sansDate || !evenement.avecHeure) return null;
+  const depart = absolu(evenement.debut, evenement.heureDebut ? enMinutes(evenement.heureDebut) : 0);
+  const fin = Math.max(depart + PAS, absolu(jour, arrondir(minuteFin)));
+  if (fin === absolu(evenement.fin, minutesDeFin(evenement))) return null;
+  return { id: evenement.id, debut: depuisAbsolu(depart), fin: depuisAbsolu(fin) };
+}
+
 // Le créneau d'une création dans la grille horaire (options.saisie : 'hote') : de la minute cliquée, une heure par défaut, quitte à finir le lendemain. Rend { debut, fin }.
 export function creneau(jour, minute, duree = DUREE_PAR_DEFAUT) {
   const debut = absolu(jour, minute);

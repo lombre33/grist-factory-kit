@@ -4,6 +4,7 @@
 import { h } from '../lien-kit.js';
 import { semaineDeLaLigne } from '../noyau/dates.js';
 import { libelleJour, nomCourt, numeroDuJour, premierDuMoisAffiche } from '../noyau/format.js';
+import { enMinutes } from '../noyau/horaire.js';
 import { placerSemaine } from '../noyau/placement.js';
 import { accepterDepots, rendreGlissable } from './glisser.js';
 import { ouvrirListeDuJour } from './liste-jour.js';
@@ -12,6 +13,13 @@ import { demanderCreation } from './saisie.js';
 const surTouche = action => touche => {
   if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); action(); }
 };
+
+// L'heure devant le titre d'une barre (au premier jour de l'événement), sauf si l'hôte n'en veut pas dans le mois (options.heureDansLeMois : false).
+function heureDeLaBarre(ctx, segment) {
+  const { evenement } = segment;
+  if (segment.prolongeAvant || !evenement.heureDebut || ctx.options.heureDansLeMois === false) return null;
+  return [h('span', { class: 'cal-heure' }, ctx.ecrireHeure(enMinutes(evenement.heureDebut))), ' '];
+}
 
 export function construireEvenement(ctx, segment, jours, zone) {
   const evenement = segment.evenement;
@@ -22,7 +30,7 @@ export function construireEvenement(ctx, segment, jours, zone) {
     title: modifiable ? evenement.titre : `${evenement.titre} · ${ctx.t(ctx.lectureSeule ? 'cal.lectureSeule' : 'cal.nonModifiable')}`,
     vars: { '--cal-col': segment.colDebut + 1, '--cal-span': segment.colFin - segment.colDebut + 1, '--cal-piste': segment.piste + 2 },
     on: { click: () => ctx.ouvrir(evenement.id, element), keydown: surTouche(() => ctx.ouvrir(evenement.id, element)) },
-  }, !segment.prolongeAvant && evenement.heureDebut ? [h('span', { class: 'cal-heure' }, evenement.heureDebut), ' '] : null, evenement.titre || ctx.t('cal.sansTitre'));
+  }, heureDeLaBarre(ctx, segment), evenement.titre || ctx.t('cal.sansTitre'));
   if (modifiable) rendreGlissable(element, { id: evenement.id, jours, zone, glisse: ctx.glisse });
   ctx.appliquerCouleur(element, evenement);
   return element;
@@ -52,7 +60,7 @@ export function construireZone(ctx, ligne, evenements, maxPistes) {
   const cellules = ligne.map((cellule, colonne) => construireJour(ctx, cellule, colonne));
   const fonds = h('div', { class: 'cal-fonds' }, cellules.map(c => c.fond));
   const grille = h('div', { class: 'cal-jours', vars: { '--cal-pistes': maxPistes } }, cellules.map(c => c.numero));
-  const zone = h('div', { class: 'cal-zone' }, fonds, grille);
+  const zone = h('div', { class: 'cal-zone', vars: { '--cal-n': jours.length } }, fonds, grille);
   for (const segment of placement.segments) grille.append(construireEvenement(ctx, segment, jours, zone));
   placement.caches.forEach((nombre, colonne) => {
     if (!nombre) return;

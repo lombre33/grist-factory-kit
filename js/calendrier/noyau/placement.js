@@ -1,4 +1,4 @@
-// Poser les événements sur une ligne de sept jours : une barre par événement et par semaine, rangée sur des pistes (la première piste libre), avec « +n » pour ce qui dépasse.
+// Poser les événements sur une ligne de jours qui se suivent (sept, ou cinq sans les week-ends) : une barre par événement et par semaine, rangée sur des pistes (la première piste libre), avec « +n » pour ce qui dépasse.
 import { ecartEnJours } from './dates.js';
 
 const comparerTexte = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -13,7 +13,7 @@ function comparerSegments(a, b) {
 }
 
 function segmentsDeLaSemaine(evenements, jours) {
-  const [premier, dernier] = [jours[0], jours[6]];
+  const [premier, dernier] = [jours[0], jours[jours.length - 1]];
   const segments = [];
   for (const evenement of evenements) {
     if (evenement.sansDate || evenement.fin < premier || evenement.debut > dernier) continue;
@@ -23,7 +23,7 @@ function segmentsDeLaSemaine(evenements, jours) {
       id: evenement.id,
       evenement,
       colDebut: prolongeAvant ? 0 : ecartEnJours(premier, evenement.debut),
-      colFin: prolongeApres ? 6 : ecartEnJours(premier, evenement.fin),
+      colFin: prolongeApres ? jours.length - 1 : ecartEnJours(premier, evenement.fin),
       prolongeAvant,
       prolongeApres,
       piste: 0,
@@ -42,7 +42,7 @@ export function placerSemaine(evenements, jours, { maxPistes = Infinity } = {}) 
     dernieres[piste] = segment.colFin;
     segment.piste = piste;
   }
-  const caches = Array(7).fill(0);
+  const caches = Array(jours.length).fill(0);
   const visibles = [];
   for (const segment of segments) {
     if (segment.piste < maxPistes) { visibles.push(segment); continue; }

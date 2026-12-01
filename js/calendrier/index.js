@@ -7,17 +7,18 @@
 //   onOuvrir(id, { ancre }) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient) · onAjouter({ debut, titre }) -> promesse
 //   onCreer({ debut, fin, ancre }) -> promesse (options.saisie : 'hote') · onEtat({ vue, jourCourant, titre, debut, fin, sansDate, plateau })
 // options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes,
-//   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer).
+//   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer), plageHoraire ({ debut: 8, fin: 20 }), weekEnds (false : la
+//   Semaine du lundi au vendredi), formatHeure ('lisible' : « 9 h 30 »), numerosSemaine (false), heureDansLeMois (false).
 import { h } from './lien-kit.js';
 import { creerTraduction } from './textes.js';
 import { aujourdhui as aujourdhuiDe, estJour } from './noyau/dates.js';
 import { deplacer } from './noyau/deplacement.js';
-import { deplacerHoraire } from './noyau/horaire.js';
+import { deplacerHoraire, etirerHoraire, plageValide } from './noyau/horaire.js';
 import { normaliser } from './noyau/evenements.js';
-import { titreDeLaPeriode } from './noyau/format.js';
+import { formatHeure, titreDeLaPeriode } from './noyau/format.js';
 import { jourInitial, lignesDeLaVue, periodeDe, VUES, vueValide, voisin } from './noyau/navigation.js';
 import { construireBarre } from './vue/barre.js';
-import { HEURE_AU_DEFILEMENT } from './vue/horaire.js';
+import { HEURE_AU_DEFILEMENT, placerMaintenant } from './vue/horaire.js';
 import { construirePlateau } from './vue/plateau.js';
 import { construireVueHoraire } from './vue/heures.js';
 import { construireGrille } from './vue/semaines.js';
@@ -26,6 +27,8 @@ import { construireGrille } from './vue/semaines.js';
 const HAUTEUR_NUMERO = 27;
 const HAUTEUR_BARRE = 20;
 const premierJourValide = valeur => (Number.isInteger(valeur) && valeur >= 0 && valeur <= 6 ? valeur : 1);
+const AVEC_LES_WEEK_ENDS = options => ({ weekEnds: options.weekEnds !== false });
+const REGARD_DE_L_HEURE = 30000;   // la ligne de l'heure avance toutes les 30 secondes
 
 // La couleur que Grist donne à un événement (une donnée de la personne) : posée par le CSSOM, lue par la feuille (--cal-fond, --cal-texte).
 function appliquerCouleur(cible, evenement) {
@@ -44,9 +47,10 @@ function appliquerDemande(etat, demande, nouvelles) {
   return { vu: true, vue: nouvelles.vue, jourCourant: nouvelles.jourCourant };
 }
 
-// Déplacer ce que la personne tient (glisse.courant) sur un jour ou à une heure : le calcul est celui du noyau, l'effet est immédiat, et si l'hôte refuse l'événement revient à sa place.
+// Déplacer ce que la personne tient (glisse.courant) sur un jour ou à une heure, ou étirer un bloc par son bas : le calcul est celui du noyau, l'effet est immédiat, et si l'hôte refuse
+// l'événement revient à sa place.
 // `lire()` rend le modèle d'à présent ; `surcharger(id, dates)` pose un déplacement (dates) ou l'annule (null) et redessine : celui du calendrier.
-function creerDeplacements({ rappels, glisse, lectureSeule, lire, surcharger }) {
+function creerDeplacements({ rappels, glisse, lectureSeule, lire, surcharger, redessiner }) {
   async function avecRetour(resultat) {
     surcharger(resultat.id, { debut: resultat.debut, fin: resultat.fin });
     try {
@@ -63,10 +67,24 @@ function creerDeplacements({ rappels, glisse, lectureSeule, lire, surcharger }) 
     const resultat = evenement ? calculer(evenement, enCours) : null;
     if (resultat) avecRetour(resultat);
   };
+  const etirer = (id, jour, minuteFin) => {
+    if (lectureSeule()) return;
+    const evenement = lire().evenements.find(e => String(e.id) === String(id));
+    const resultat = evenement ? etirerHoraire(evenement, jour, minuteFin) : null;
+    if (resultat) avecRetour(resultat); else redessiner();
+  };
   return {
+    etirer,
     deposer: jour => deposerAvec((evenement, enCours) => deplacer(evenement, enCours.jourSaisi, jour)),
     deposerHoraire: (jour, minute) => deposerAvec((evenement, enCours) => deplacerHoraire(evenement, enCours.saisi || { jour: enCours.jourSaisi || jour, minute: 0 }, { jour, minute })),
   };
+}
+
+// Un événement qui a le clavier (une barre, un bloc, une puce) le garde quand le calendrier se redessine : après un geste au clavier (étirer), ou quand l'hôte redonne ses lignes.
+function selecteurDuFocus(element) {
+  const actif = element.ownerDocument.activeElement;
+  if (!actif || !element.contains(actif) || !actif.dataset.id || typeof CSS === 'undefined') return null;
+  return `.${actif.classList[0]}[data-id="${CSS.escape(actif.dataset.id)}"]`;
 }
 
 // Dessiner le calendrier dans son élément : la barre, la grille du mois ou les heures, le plateau, l'avis, et la couche flottante des saisies et des listes ; mesurer une ligne pour savoir
@@ -88,7 +106,8 @@ function creerRendu(element, ctx) {
 
   function dessiner() {
     const { etat, modele } = ctx;
-    const lignesDeVue = lignesDeLaVue(etat.vue, etat.jour, premierJourValide(ctx.options.debutSemaine));
+    const lignesDeVue = lignesDeLaVue(etat.vue, etat.jour, premierJourValide(ctx.options.debutSemaine), AVEC_LES_WEEK_ENDS(ctx.options));
+    element.classList.toggle('cal-sans-semaines', ctx.options.numerosSemaine === false);
     const barre = ctx.options.barre === false ? null : construireBarre(ctx, { titre: ctx.etatComplet().titre });
     const defile = element.querySelector('.cal-heures');
     const hautDefile = defile ? defile.scrollTop : null;
@@ -96,11 +115,14 @@ function creerRendu(element, ctx) {
     const plateau = etat.plateau && modele.sansDate.length ? construirePlateau(ctx) : null;
     const avis = modele.invalides.length ? h('div', { class: 'cal-avis', role: 'status' }, ctx.t('cal.ecartees', { n: modele.invalides.length })) : null;
     flottant = h('div', { class: 'cal-flottant' });
+    const retrouver = selecteurDuFocus(element);
     element.replaceChildren(...[barre, avis, h('div', { class: 'cal-milieu' }, h('div', { class: `cal-principal cal-vue-${etat.vue}` }, principal), plateau), flottant].filter(Boolean));
+    if (retrouver) { const cible = element.querySelector(retrouver); if (cible) cible.focus(); }
     const heures = element.querySelector('.cal-heures');
     if (heures) {
       const etiquette = element.querySelector('.cal-etiquette');
-      heures.scrollTop = hautDefile === null ? HEURE_AU_DEFILEMENT * (etiquette ? etiquette.offsetHeight : 40) - 8 : hautDefile;
+      const avant = Math.max(0, HEURE_AU_DEFILEMENT - ctx.plage().debut);
+      heures.scrollTop = hautDefile === null ? Math.max(0, avant * (etiquette ? etiquette.offsetHeight : 40) - 8) : hautDefile;
     }
   }
 
@@ -117,11 +139,16 @@ function creerRendu(element, ctx) {
 
   const observateur = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (mesurer() && mesurer() !== hauteurLigne) rendre(); }) : null;
   if (observateur) observateur.observe(element);
+  // L'heure avance : la ligne suit ; le jour change (minuit passé) : le calendrier se redessine, pour que la colonne et la case d'aujourd'hui suivent aussi.
+  let jourVu = ctx.aujourdhui();
+  const minuterie = setInterval(() => {
+    if (ctx.aujourdhui() !== jourVu) { jourVu = ctx.aujourdhui(); rendre(); } else placerMaintenant(ctx, element);
+  }, REGARD_DE_L_HEURE);
   return {
     rendre,
     capacite: () => capaciteDe(hauteurLigne),
     get flottant() { return flottant; },
-    arreter() { if (observateur) observateur.disconnect(); },
+    arreter() { if (observateur) observateur.disconnect(); clearInterval(minuterie); },
   };
 }
 
@@ -129,7 +156,11 @@ function creerRendu(element, ctx) {
 function etatDe({ etat, options, modele, langue }) {
   const premier = premierJourValide(options.debutSemaine);
   const sansDate = modele.sansDate.length;
-  return { vue: etat.vue, jourCourant: etat.jour, titre: titreDeLaPeriode(etat.vue, etat.jour, langue, premier), ...periodeDe(etat.vue, etat.jour, premier), sansDate, plateau: Boolean(etat.plateau && sansDate) };
+  const semaine = AVEC_LES_WEEK_ENDS(options);
+  return {
+    vue: etat.vue, jourCourant: etat.jour, titre: titreDeLaPeriode(etat.vue, etat.jour, langue, premier, semaine), ...periodeDe(etat.vue, etat.jour, premier, semaine),
+    sansDate, plateau: Boolean(etat.plateau && sansDate),
+  };
 }
 
 // Ce que l'hôte peut faire depuis sa propre barre (options.barre : false). Chaque geste rend l'état d'après ; un changement de vue ou de jour appelle aussi onEtat, comme depuis la barre du module.
@@ -169,7 +200,7 @@ export function creerCalendrier(rappels = {}) {
   const notifier = () => { if (typeof rappels.onEtat === 'function') rappels.onEtat(lire()); };
   const lectureSeule = () => Boolean(options.lectureSeule) || typeof rappels.onDeplacer !== 'function';
   const parHote = () => options.saisie === 'hote';
-  const deplacements = creerDeplacements({ rappels, glisse, lectureSeule, lire: () => modele, surcharger });
+  const deplacements = creerDeplacements({ rappels, glisse, lectureSeule, lire: () => modele, surcharger, redessiner: () => rendu.rendre() });
 
   const ctx = {
     etat,
@@ -185,6 +216,9 @@ export function creerCalendrier(rappels = {}) {
     t: (cle, variables) => traduction.t(cle, variables),
     aujourdhui: () => aujourdhuiDe(options.maintenant),
     etatComplet: lire,
+    plage: () => plageValide(options.plageHoraire),
+    ecrireHeure: minutes => formatHeure(minutes, traduction.language, options.formatHeure),
+    etirer: deplacements.etirer,
     peutAjouter: () => typeof (parHote() ? rappels.onCreer : rappels.onAjouter) === 'function' && !options.lectureSeule,
     ouvrir: (id, ancre) => { if (typeof rappels.onOuvrir === 'function') rappels.onOuvrir(id, { ancre }); },
     ajouter: async demandeAjout => { if (await rappels.onAjouter(demandeAjout) === false) throw new Error('refusé'); },

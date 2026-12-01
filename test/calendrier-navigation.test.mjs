@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { jourInitial, voisin, lignesDeLaVue, periodeDe, vueValide, VUES } from '../js/calendrier/noyau/navigation.js';
-import { titreDeLaPeriode } from '../js/calendrier/noyau/format.js';
+import { formatHeure, titreDeLaPeriode } from '../js/calendrier/noyau/format.js';
 
 test('le calendrier s\'ouvre sur aujourd\'hui, pas sur la date du premier enregistrement', () => {
   assert.equal(jourInitial(undefined, new Date(2026, 10, 3, 10)), '2026-11-03');
@@ -58,4 +58,30 @@ test('titreDeLaPeriode : le titre de la barre, en français et en anglais, que l
   assert.match(semaine, /^2\s*–\s*8 nov\. 2026$/, semaine);
   assert.match(titreDeLaPeriode('semaine', '2026-11-04', 'fr', 0), /^1\s*–\s*7 nov\. 2026$/);
   assert.match(titreDeLaPeriode('semaine', '2026-12-30', 'fr'), /^28 déc\. 2026\s*–\s*3 janv\. 2027$/);
+});
+
+test('sans les week-ends : la semaine montrée, sa période et son titre vont du lundi au vendredi ; le mois et le jour ne changent pas', () => {
+  const sans = { weekEnds: false };
+  assert.deepEqual(lignesDeLaVue('semaine', '2026-11-04', 1, sans)[0].map(c => c.jour), ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06']);
+  assert.deepEqual(periodeDe('semaine', '2026-11-04', 1, sans), { debut: '2026-11-02', fin: '2026-11-06' });
+  assert.match(titreDeLaPeriode('semaine', '2026-11-04', 'fr', 1, sans), /^2\s*–\s*6 nov\. 2026$/);
+  assert.equal(lignesDeLaVue('mois', '2026-11-03', 1, sans).length, 6);
+  assert.equal(lignesDeLaVue('mois', '2026-11-03', 1, sans)[0].length, 7);
+  assert.deepEqual(periodeDe('jour', '2026-11-07', 1, sans), { debut: '2026-11-07', fin: '2026-11-07' }, 'un samedi reste visible en vue Jour');
+  assert.deepEqual(periodeDe('mois', '2026-11-03', 1, sans), { debut: '2026-11-01', fin: '2026-11-30' });
+});
+
+test('formatHeure : « 09:30 » par défaut, « 9 h 30 » ou « 9:30 AM » en lisible, avec des espaces insécables', () => {
+  assert.equal(formatHeure(570, 'fr'), '09:30');
+  assert.equal(formatHeure(570, 'en'), '09:30');
+  assert.equal(formatHeure(0, 'fr'), '00:00');
+  assert.equal(formatHeure(570, 'fr', 'lisible'), '9\u00a0h\u00a030');
+  assert.equal(formatHeure(540, 'fr', 'lisible'), '9\u00a0h');
+  assert.equal(formatHeure(0, 'fr', 'lisible'), '0\u00a0h');
+  assert.equal(formatHeure(1440, 'fr', 'lisible'), '0\u00a0h', 'la fin de la journée s\'écrit minuit');
+  assert.equal(formatHeure(1325, 'fr', 'lisible'), '22\u00a0h\u00a005');
+  assert.equal(formatHeure(570, 'en', 'lisible'), '9:30\u00a0AM');
+  assert.equal(formatHeure(0, 'en', 'lisible'), '12\u00a0AM');
+  assert.equal(formatHeure(720, 'en', 'lisible'), '12\u00a0PM');
+  assert.equal(formatHeure(13 * 60 + 5, 'en', 'lisible'), '1:05\u00a0PM');
 });

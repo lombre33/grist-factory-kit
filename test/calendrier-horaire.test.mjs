@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enMinutes, enHeure, arrondir, blocDuJour, toutesLaJournee, blocsDuJour, creneau, deplacerHoraire, PAS } from '../js/calendrier/noyau/horaire.js';
+import { enMinutes, enHeure, arrondir, blocDuJour, toutesLaJournee, blocsDuJour, creneau, dansLaPlage, deplacerHoraire, etirerHoraire, plageValide, PAS } from '../js/calendrier/noyau/horaire.js';
 import { normaliser } from '../js/calendrier/noyau/evenements.js';
 
 const evenements = lignes => normaliser(lignes).evenements;
@@ -130,4 +130,40 @@ test('creneau : la création dans la grille horaire, une heure par défaut, quit
   assert.deepEqual(creneau('2026-11-04', 9 * 60 + 45, 30), { debut: '2026-11-04T09:45', fin: '2026-11-04T10:15' });
   assert.deepEqual(creneau('2026-11-04', 0), { debut: '2026-11-04T00:00', fin: '2026-11-04T01:00' });
   assert.deepEqual(creneau('2026-12-31', 23 * 60 + 30), { debut: '2026-12-31T23:30', fin: '2027-01-01T00:30' });
+});
+
+test('plageValide : des heures entières, 0 ≤ début < fin ≤ 24 ; sinon la journée entière', () => {
+  assert.deepEqual(plageValide({ debut: 8, fin: 20 }), { debut: 8, fin: 20 });
+  assert.deepEqual(plageValide({ debut: 0, fin: 24 }), { debut: 0, fin: 24 });
+  assert.deepEqual(plageValide({ debut: 23, fin: 24 }), { debut: 23, fin: 24 });
+  for (const faux of [undefined, null, 'matin', {}, { debut: 8 }, { debut: 20, fin: 8 }, { debut: 8, fin: 8 }, { debut: -1, fin: 20 }, { debut: 8, fin: 25 }, { debut: 8.5, fin: 20 }, { debut: '8', fin: '20' }]) {
+    assert.deepEqual(plageValide(faux), { debut: 0, fin: 24 }, JSON.stringify(faux));
+  }
+});
+
+test('dansLaPlage : un bloc dans la plage, coupé à ses bords, ou posé contre le bord quand il est tout entier hors d\'elle', () => {
+  const plage = { debut: 8, fin: 20 };
+  assert.deepEqual(dansLaPlage({ debut: 9 * 60 + 30, fin: 10 * 60 + 30 }, plage), { haut: 90, hauteur: 60, hors: null });
+  assert.deepEqual(dansLaPlage({ debut: 7 * 60, fin: 9 * 60 }, plage), { haut: 0, hauteur: 60, hors: null }, 'commencé avant la plage');
+  assert.deepEqual(dansLaPlage({ debut: 19 * 60, fin: 22 * 60 }, plage), { haut: 660, hauteur: 60, hors: null }, 'fini après la plage');
+  assert.deepEqual(dansLaPlage({ debut: 6 * 60, fin: 7 * 60 }, plage), { haut: 0, hauteur: PAS, hors: 'avant' });
+  assert.deepEqual(dansLaPlage({ debut: 7 * 60, fin: 8 * 60 }, plage), { haut: 0, hauteur: PAS, hors: 'avant' }, 'fini juste au début de la plage');
+  assert.deepEqual(dansLaPlage({ debut: 20 * 60, fin: 21 * 60 }, plage), { haut: 705, hauteur: PAS, hors: 'apres' });
+  assert.deepEqual(dansLaPlage({ debut: 19 * 60 + 55, fin: 20 * 60 }, plage), { haut: 715, hauteur: PAS, hors: null }, 'jamais moins d\'un pas de haut');
+  assert.deepEqual(dansLaPlage({ debut: 0, fin: 1440 }, { debut: 0, fin: 24 }), { haut: 0, hauteur: 1440, hors: null });
+});
+
+test('etirerHoraire : la fin suit le bas du bloc, au quart d\'heure, jamais avant le début plus un pas ; le début ne bouge pas', () => {
+  const [atelier] = normaliser([{ id: 1, titre: 'Atelier', debut: '2026-11-03T10:00', fin: '2026-11-03T12:00' }]).evenements;
+  assert.deepEqual(etirerHoraire(atelier, '2026-11-03', 13 * 60 + 20), { id: 1, debut: '2026-11-03T10:00', fin: '2026-11-03T13:15' });
+  assert.deepEqual(etirerHoraire(atelier, '2026-11-03', 11 * 60), { id: 1, debut: '2026-11-03T10:00', fin: '2026-11-03T11:00' });
+  assert.deepEqual(etirerHoraire(atelier, '2026-11-03', 9 * 60), { id: 1, debut: '2026-11-03T10:00', fin: '2026-11-03T10:15' }, 'jamais avant le début');
+  assert.equal(etirerHoraire(atelier, '2026-11-03', 12 * 60 + 5), null, 'rien ne change');
+  assert.deepEqual(etirerHoraire(atelier, '2026-11-04', 60), { id: 1, debut: '2026-11-03T10:00', fin: '2026-11-04T01:00' }, 'jusqu\'au lendemain');
+  const [sansFin] = normaliser([{ id: 2, debut: '2026-11-03T09:00' }]).evenements;
+  assert.deepEqual(etirerHoraire(sansFin, '2026-11-03', 9 * 60 + 30), { id: 2, debut: '2026-11-03T09:00', fin: '2026-11-03T09:30' }, 'un début seul dure une heure : on peut le raccourcir');
+  const [fige] = normaliser([{ id: 3, debut: '2026-11-03T09:00', fin: '2026-11-03T10:00', modifiable: false }]).evenements;
+  assert.equal(etirerHoraire(fige, '2026-11-03', 11 * 60), null);
+  const [jour] = normaliser([{ id: 4, debut: '2026-11-03' }]).evenements;
+  assert.equal(etirerHoraire(jour, '2026-11-03', 11 * 60), null, 'un jour entier ne s\'étire pas dans la grille');
 });

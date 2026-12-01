@@ -11,6 +11,7 @@ import { colorPalette, colorDialog } from './scenarios-couleur.mjs';
 import { gestes } from './scenarios-calendrier-gestes.mjs';
 import { rendu } from './scenarios-calendrier-rendu.mjs';
 import { hote } from './scenarios-calendrier-hote.mjs';
+import { grille } from './scenarios-calendrier-grille.mjs';
 import { namesUpdate } from './scenarios-noms.mjs';
 
 const shots = process.env.KIT_CAPTURES || join(ROOT, 'navigateur', 'captures');
@@ -37,6 +38,7 @@ await run('double chargement', () => loadedTwice(env));
 await run('lien avec GFS, dans un cadre isolé', () => gfsLink(env));
 await run('calendrier : gestes', () => gestes(env));
 await run('calendrier : ce que l\'hôte prend en main', () => hote(env));
+await run('calendrier : la grille des heures v4', () => grille(env));
 for (const system of ['light', 'dark']) {
   for (const locale of ['fr-FR', 'en-US']) {
     await run(`saisies et confirmations (${system}, ${locale})`, () => dialogs(env, system, locale));

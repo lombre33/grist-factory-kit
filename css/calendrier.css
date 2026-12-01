@@ -26,7 +26,7 @@
 .cal-principal { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; min-height: 0; }
 .cal-entete, .cal-ligne { display: flex; }
 .cal-entete { border-bottom: 1px solid var(--border); background: var(--surface-sunken); color: var(--text-muted); font-size: 11px; font-weight: 600; }
-.cal-noms { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); flex: 1 1 auto; }
+.cal-noms { display: grid; grid-template-columns: repeat(var(--cal-n, 7), minmax(0, 1fr)); flex: 1 1 auto; }
 .cal-nom { padding: 4px 6px; }
 .cal-sem { flex: 0 0 34px; padding: 6px 2px 0 6px; color: var(--text-muted); font-size: 10px; }
 .cal-corps { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: auto; }
@@ -36,13 +36,13 @@
 .cal-zone { position: relative; flex: 1 1 auto; min-width: 0; }
 
 /* Le fond (cellules cliquables et déposables), la grille des barres par-dessus, la couche des saisies et des listes */
-.cal-fonds { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-fonds { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(var(--cal-n, 7), minmax(0, 1fr)); }
 .cal-fond { border-left: 1px solid var(--border); cursor: cell; }
 .cal-fond:first-child { border-left: 0; }
 .cal-hors-mois { background: var(--surface-sunken); }
 .cal-aujourdhui-fond { background: var(--accent-soft); }
 .cal-survol { background: var(--accent-soft); outline: 2px dashed var(--accent); outline-offset: -2px; }
-.cal-jours { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-template-rows: auto repeat(var(--cal-pistes, 2), auto) auto; align-content: start; pointer-events: none; padding-bottom: 2px; }
+.cal-jours { position: relative; display: grid; grid-template-columns: repeat(var(--cal-n, 7), minmax(0, 1fr)); grid-template-rows: auto repeat(var(--cal-pistes, 2), auto) auto; align-content: start; pointer-events: none; padding-bottom: 2px; }
 .cal-jours > * { pointer-events: auto; }
 .cal-flottant { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-menu); }
 .cal-flottant > * { pointer-events: auto; }
@@ -91,8 +91,9 @@
 .cal-etiquettes { flex: 0 0 40px; }
 .cal-etiquette { height: var(--cal-heure-h); padding: 0 4px 0 0; text-align: right; font-size: 10px; color: var(--text-muted); font-variant-numeric: tabular-nums; transform: translateY(-6px); }
 .cal-colonnes { display: grid; grid-template-columns: repeat(var(--cal-n, 7), minmax(0, 1fr)); flex: 1 1 auto; }
-.cal-colonne { position: relative; height: calc(24 * var(--cal-heure-h)); border-left: 1px solid var(--border); cursor: cell;
-  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px); background-size: 100% var(--cal-heure-h); }
+.cal-colonne { position: relative; height: calc(var(--cal-heures-n, 24) * var(--cal-heure-h)); border-left: 1px solid var(--border); cursor: cell;
+  background-image: linear-gradient(to bottom, var(--border) 1px, transparent 1px), linear-gradient(to bottom, var(--surface-sunken) 1px, transparent 1px);
+  background-size: 100% var(--cal-heure-h), 100% calc(var(--cal-heure-h) / 2); }
 .cal-colonne:first-child { border-left: 0; }
 .cal-bloc { position: absolute; top: calc(var(--cal-debut) * 1%); height: calc(var(--cal-duree) * 1%); left: calc(var(--cal-rang) / var(--cal-rangs) * 100%); width: calc(100% / var(--cal-rangs));
   padding: 2px 6px; overflow: hidden; font-size: 12px; font-weight: 600; background: var(--cal-fond, var(--accent-soft)); color: var(--cal-texte, var(--accent-ink));
@@ -102,3 +103,18 @@
 /* La création demandée à l'hôte (options.saisie : 'hote') : la case du jour reste marquée, et la grille horaire montre un bloc fantôme d'une heure, le temps que la bulle de l'hôte reste ouverte. */
 .cal-fond.cal-en-creation, .cal-bande-jour.cal-en-creation { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
 .cal-fantome { background: var(--accent-soft); color: var(--accent-ink); border: 1px dashed var(--accent); border-left: 3px solid var(--accent); pointer-events: none; cursor: default; }
+
+/* La grille horaire v4 : la ligne de l'heure (aujourd'hui), le bloc hors de la plage posé contre le bord, la poignée pour étirer un bloc, la colonne des numéros de semaine que l'hôte
+   retire (dans le mois ; gardée vide dans la bande de la Semaine et du Jour, pour que les jours restent au-dessus de leurs colonnes). */
+.cal-heure-ligne { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cal-maintenant { position: absolute; left: 0; right: 0; top: calc(var(--cal-debut) * 1%); border-top: 2px solid var(--danger); pointer-events: none; }
+.cal-maintenant::before { content: ""; position: absolute; left: -5px; top: -6px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.cal-hors-plage { border-style: dashed; border-width: 1px 1px 1px 3px; border-color: var(--cal-texte, var(--accent)); }
+.cal-hors-plage[data-hors="avant"] { border-top-width: 2px; }
+.cal-hors-plage[data-hors="apres"] { border-bottom-width: 2px; }
+.cal-poignee { position: absolute; left: 0; right: 0; bottom: 0; height: 7px; cursor: ns-resize; touch-action: none; }
+.cal-poignee::after { content: ""; position: absolute; left: 50%; bottom: 2px; width: 18px; margin-left: -9px; border-top: 2px solid var(--cal-texte, var(--accent)); border-radius: 1px; opacity: 0; }
+.cal-bloc:hover .cal-poignee::after, .cal-bloc:focus-visible .cal-poignee::after, .cal-etire .cal-poignee::after { opacity: 1; }
+.cal-etire { cursor: ns-resize; box-shadow: var(--shadow-float); }
+.cal-sans-semaines .cal-entete .cal-sem, .cal-sans-semaines .cal-corps .cal-sem { display: none; }
+.cal-sans-semaines .cal-bande .cal-sem { visibility: hidden; }

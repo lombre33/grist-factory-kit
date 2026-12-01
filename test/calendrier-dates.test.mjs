@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  numeroDeJour, estJour, jourDepuisNumero, ajouterJours, ecartEnJours, jourLocal, aujourdhui, lireMoment, ecrireMoment, rangDansLaSemaine, debutDeSemaine,
+  numeroDeJour, estJour, jourDepuisNumero, ajouterJours, ecartEnJours, jourLocal, aujourdhui, lireMoment, ecrireMoment, rangDansLaSemaine, debutDeSemaine, estWeekEnd, minuteActuelle,
   joursDeSemaine, semaineIso, semaineDeLaLigne, joursDuMois, premierDuMois, dernierDuMois, ajouterMois, grilleDuMois,
 } from '../js/calendrier/noyau/dates.js';
 
@@ -179,4 +179,23 @@ test('grilleDuMois : chaque mois de 2024 à 2028, pour les trois premiers jours 
       }
     }
   }
+});
+
+test('estWeekEnd et joursDeSemaine sans les week-ends : du lundi au vendredi, quel que soit le premier jour de la semaine', () => {
+  assert.deepEqual(['2026-11-06', '2026-11-07', '2026-11-08', '2026-11-09'].map(estWeekEnd), [false, true, true, false]);
+  const ouvres = ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-06'];
+  assert.deepEqual(joursDeSemaine('2026-11-04', 1, { weekEnds: false }), ouvres);
+  assert.deepEqual(joursDeSemaine('2026-11-04', 0, { weekEnds: false }), ouvres, 'semaine du dimanche : le dimanche du début et le samedi de la fin partent');
+  assert.deepEqual(joursDeSemaine('2026-11-07', 6, { weekEnds: false }), ['2026-11-09', '2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13'], 'semaine du samedi');
+  assert.deepEqual(joursDeSemaine('2026-11-08', 1, { weekEnds: false }), ouvres, 'un dimanche montre la semaine qui le contient');
+  assert.equal(joursDeSemaine('2026-11-04', 1, { weekEnds: true }).length, 7);
+  assert.equal(joursDeSemaine('2026-11-04', 1, {}).length, 7);
+});
+
+test('minuteActuelle : l\'heure de l\'horloge (injectée ou celle du navigateur), en minutes depuis minuit', () => {
+  assert.equal(minuteActuelle(new Date(2026, 10, 3, 10, 0)), 600);
+  assert.equal(minuteActuelle(() => new Date(2026, 10, 3, 23, 59)), 1439);
+  assert.equal(minuteActuelle(new Date(2026, 10, 3, 0, 0)), 0);
+  const lue = minuteActuelle();
+  assert.ok(Number.isInteger(lue) && lue >= 0 && lue < 1440, String(lue));
 });

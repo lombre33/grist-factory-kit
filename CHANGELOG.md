@@ -2,6 +2,16 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.34.0 : la grille des heures v4 et les réglages d'affichage du calendrier (demande de Calendar+, 01/12/2026)
+
+Deuxième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0002-*.patch` de son dépôt, à appliquer après le 0001). Les réglages sont des options : sans elles, la grille garde ses 24 heures, ses heures « 09:30 », ses sept jours et ses numéros de semaine.
+
+- **Options** : `plageHoraire: { debut, fin }` (heures entières, la journée entière sinon ; un bloc tout entier hors de la plage est posé contre le bord, jamais caché), `weekEnds: false` (la Semaine du lundi au vendredi ; `etat()` et le titre suivent), `formatHeure: 'lisible'` (« 9 h 30 », « 9:30 AM »), `numerosSemaine: false`, `heureDansLeMois: false`.
+- **Pour tous les hôtes, Tuesday compris** (ce qui se voit sans rien demander) : les lignes de demi-heure, plus claires ; la ligne de l'heure dans la colonne d'aujourd'hui ; l'heure de fin dans un bloc d'au moins trois quarts d'heure (sur sa propre ligne, coupée par « … » si le bloc est étroit) ; **étirer un bloc** par sa poignée ou par Maj + ↓ / Maj + ↑, qui passe par `onDeplacer` comme un déplacement (refusé, le bloc revient) ; l'événement qui a le clavier le garde quand le calendrier se redessine.
+- **Noyau** : `estWeekEnd`, `minuteActuelle`, `joursDeSemaine(jour, premier, { weekEnds })` (`noyau/dates.js`) ; `plageValide`, `dansLaPlage`, `etirerHoraire` (`noyau/horaire.js`) ; `formatHeure` (`noyau/format.js`) ; `placerSemaine` et `jourSousLeCurseur` acceptent une ligne de cinq jours. Vue : `vue/etirer.js` (neuf).
+- **Feuille** : `--cal-n` (le nombre de jours d'une ligne) et `--cal-heures-n` (les heures de la plage) remplacent les 7 et 24 écrits en dur ; `.cal-maintenant` (jeton `--danger`), `.cal-hors-plage`, `.cal-poignee`, `.cal-etire`, `.cal-heure-ligne`, `.cal-sans-semaines`.
+- **Essais** : sous Node, les week-ends, l'horloge, la ligne de cinq jours, la période et le titre sans week-end, `formatHeure`, la plage, le bloc hors plage, étirer (trois fuseaux) ; dans le navigateur, `navigateur/scenarios-calendrier-grille.mjs` (14 essais, dont la souris qui étire, le refus, le clavier, la lecture seule, et le défaut de Tuesday). L'essai des blocs horaires lit maintenant « 09:30 – 10:30 » avant le titre.
+
 ## 0.33.0 : le calendrier laisse à l'hôte sa barre, sa fiche en bulle et sa bulle de création (demande de Calendar+, 01/12/2026)
 
 Demande de Calendar+ (maquette v4.1 validée par son porteur le 01/12, lots B et C de son `docs/plan.md`, section 8) : l'hôte dessine **une barre unique** (la sienne, avec sa recherche, Annuler / Rétablir et ses menus), ouvre la fiche d'un événement **dans une bulle près de lui**, et crée dans **sa propre bulle**. Tout est additif : un hôte qui ne change rien (Tuesday) garde la barre, la saisie rapide et les rappels d'avant ; le numéro de version est à choisir par GFS.

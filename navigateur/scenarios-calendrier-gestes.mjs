@@ -240,7 +240,7 @@ const ESSAIS = [
     const colonneJeudi = await boite(page, '.cal-colonne[data-jour="2026-11-05"]');
     assert.equal(Math.round(dejeuner.y - colonneJeudi.y), 480);
     assert.ok(Math.abs(dejeuner.width - colonneJeudi.width) < 2);
-    assert.match(await page.locator('.cal-bloc[data-id="20"]').innerText(), /09:30\s*Point équipe/);
+    assert.match(await page.locator('.cal-bloc[data-id="20"]').innerText(), /^09:30 – 10:30\s+Point équipe$/);
     assert.equal(await page.locator('.cal-bloc[data-id="23"]').count(), 0);
     assert.equal(await page.locator('.cal-bande .cal-evt[data-id="23"]').count(), 1);
   }],

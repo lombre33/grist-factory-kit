@@ -1,5 +1,6 @@
 // La liste d'un jour (le clic sur « +n ») : toutes les tâches du jour, une fenêtre légère qui se ferme avec Échap ou quand le focus la quitte.
 import { h } from '../lien-kit.js';
+import { enMinutes } from '../noyau/horaire.js';
 import { evenementsDuJour } from '../noyau/placement.js';
 import { libelleJour, majuscule } from '../noyau/format.js';
 import { poserPres } from './flottant.js';
@@ -11,7 +12,7 @@ export function ouvrirListeDuJour(ctx, { jour, cellule }) {
     // La liste se ferme : l'ancre donnée à l'hôte est la case du jour, qui reste.
     const ouvrir = () => { fermer(); ctx.ouvrir(evenement.id, cellule); };
     const ligne = h('div', { class: 'cal-liste-ligne', role: 'button', tabindex: '0', on: { click: ouvrir, keydown: touche => { if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); ouvrir(); } } } },
-      evenement.heureDebut ? [h('span', { class: 'cal-heure' }, evenement.heureDebut), ' '] : null, evenement.titre || ctx.t('cal.sansTitre'));
+      evenement.heureDebut ? [h('span', { class: 'cal-heure' }, ctx.ecrireHeure(enMinutes(evenement.heureDebut))), ' '] : null, evenement.titre || ctx.t('cal.sansTitre'));
     ctx.appliquerCouleur(ligne, evenement);
     return ligne;
   });

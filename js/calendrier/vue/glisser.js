@@ -1,11 +1,11 @@
 // Le glisser-déposer HTML5 des événements : des éléments qui ne sont pas des boutons (un <button draggable> ne glisse pas sous Firefox avant la 147, consigne 007 de GFS).
 
-// Le jour de la colonne sous le curseur, dans une zone de sept colonnes égales.
+// Le jour de la colonne sous le curseur, dans une zone de colonnes égales, une par jour (sept, ou cinq sans les week-ends).
 export function jourSousLeCurseur(zone, jours, x) {
   const rect = zone.getBoundingClientRect();
   if (!rect.width) return jours[0];
-  const colonne = Math.floor(((x - rect.left) / rect.width) * 7);
-  return jours[Math.min(6, Math.max(0, colonne))];
+  const colonne = Math.floor(((x - rect.left) / rect.width) * jours.length);
+  return jours[Math.min(jours.length - 1, Math.max(0, colonne))];
 }
 
 // Rend un élément glissable : `glisse` garde ce qui est en cours de glissement ({ id, jourSaisi }), partagé par toutes les zones du calendrier.
@@ -32,7 +32,7 @@ export function accepterLeDepot(evenement) {
   if (evenement.dataTransfer) evenement.dataTransfer.dropEffect = 'move';
 }
 
-// Une zone de sept colonnes qui accepte un dépôt : `survol(jour | null)` pour surligner, `depose(jour)` au dépôt.
+// Une zone de colonnes (une par jour) qui accepte un dépôt : `survol(jour | null)` pour surligner, `depose(jour)` au dépôt.
 export function accepterDepots(zone, jours, glisse, { survol, depose }) {
   zone.addEventListener('dragover', evenement => {
     if (!glisse.courant) return;

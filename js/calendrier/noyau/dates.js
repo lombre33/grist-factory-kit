@@ -44,6 +44,13 @@ export function aujourdhui(maintenant) {
   return jourLocal(date instanceof Date ? date : new Date());
 }
 
+// La minute de l'horloge de la personne (0 à 1439), lue comme `aujourdhui` : la ligne de l'heure dans la grille horaire.
+export function minuteActuelle(maintenant) {
+  const date = typeof maintenant === 'function' ? maintenant() : maintenant;
+  const lue = date instanceof Date ? date : new Date();
+  return lue.getHours() * 60 + lue.getMinutes();
+}
+
 // Un moment : « AAAA-MM-JJ » (un jour sans heure) ou « AAAA-MM-JJTHH:mm ». Rend { jour, heure } (heure null sans heure) ou null.
 export function lireMoment(texte) {
   const trouve = typeof texte === 'string' ? MOTIF_MOMENT.exec(texte) : null;
@@ -63,9 +70,14 @@ export function rangDansLaSemaine(jour, premier = LUNDI) {
 
 export const debutDeSemaine = (jour, premier = LUNDI) => ajouterJours(jour, -rangDansLaSemaine(jour, premier));
 
-export function joursDeSemaine(jour, premier = LUNDI) {
+// Samedi ou dimanche : les jours que l'option weekEnds: false retire de la vue Semaine.
+export const estWeekEnd = jour => rangDansLaSemaine(jour, LUNDI) >= 5;
+
+// Les jours de la semaine de `jour` ; sans les week-ends (`weekEnds: false`), du lundi au vendredi, quel que soit le premier jour (ils se suivent toujours).
+export function joursDeSemaine(jour, premier = LUNDI, { weekEnds = true } = {}) {
   const debut = debutDeSemaine(jour, premier);
-  return Array.from({ length: 7 }, (_, i) => ajouterJours(debut, i));
+  const jours = Array.from({ length: 7 }, (_, i) => ajouterJours(debut, i));
+  return weekEnds === false ? jours.filter(j => !estWeekEnd(j)) : jours;
 }
 
 // Semaine ISO 8601 : celle de son jeudi ; la semaine 1 contient le 4 janvier. Les 29 à 31 décembre peuvent être en semaine 1, les 1er à 3 janvier en semaine 52 ou 53.

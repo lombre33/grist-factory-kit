@@ -101,3 +101,18 @@ test('evenementsDuJour : les longs d\'abord, puis l\'heure, puis le titre', () =
   assert.deepEqual(evenementsDuJour(e, '2026-11-02').map(x => x.id), [3]);
   assert.deepEqual(evenementsDuJour(e, '2026-11-06'), []);
 });
+
+test('une semaine de cinq jours (sans les week-ends) : les colonnes vont de 0 à 4, ce qui déborde sur le week-end se prolonge', () => {
+  const ouvres = joursDeSemaine('2026-11-02', 1, { weekEnds: false });
+  const r = placerSemaine(evenements([
+    { id: 1, debut: '2026-11-04' },
+    { id: 2, debut: '2026-11-05', fin: '2026-11-09' },
+    { id: 3, debut: '2026-11-07' },
+    { id: 4, debut: '2026-11-01', fin: '2026-11-03' },
+  ]), ouvres);
+  assert.deepEqual(resume(r).sort((a, b) => a[0] - b[0]), [[1, 2, 2, 0], [2, 3, 4, 0], [4, 0, 1, 0]]);
+  assert.equal(r.segments.find(s => s.id === 2).prolongeApres, true);
+  assert.equal(r.segments.find(s => s.id === 4).prolongeAvant, true);
+  assert.equal(r.caches.length, 5);
+  assert.deepEqual(placerSemaine(evenements([{ id: 1, debut: '2026-11-04' }, { id: 2, debut: '2026-11-04' }]), ouvres, { maxPistes: 1 }).caches, [0, 0, 1, 0, 0]);
+});
