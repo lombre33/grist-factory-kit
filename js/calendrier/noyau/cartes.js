@@ -1,0 +1,34 @@
+// Le mode « Événements » des vues Semaine et Jour (maquette v4.1, l'agenda PUI) : une colonne de cartes par jour, ce qui dure toute la journée d'abord, puis par heure ; un jour vide, entre
+// des jours remplis ou un week-end, se réduit à une colonne mince. Et l'heure à écrire sur une carte, un jour donné. Pur : aucun DOM.
+import { estWeekEnd } from './dates.js';
+import { enMinutes } from './horaire.js';
+
+const comparerTexte = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
+// Ce qui se passe un jour : toute la journée (sans heure, ou commencé avant et fini après ce jour) d'abord, puis par heure de début, puis par titre.
+export function cartesDuJour(evenements, jour) {
+  const heure = e => (e.avecHeure && e.debut === jour && e.heureDebut ? e.heureDebut : '');
+  return evenements
+    .filter(e => !e.sansDate && e.debut <= jour && jour <= e.fin)
+    .sort((a, b) => comparerTexte(heure(a), heure(b)) || comparerTexte(a.titre, b.titre) || comparerTexte(String(a.id), String(b.id)));
+}
+
+// L'heure d'une carte ce jour-là : { sorte, debut, fin } en minutes. `journee` : sans heure, ou un jour au milieu ; `jour` : commence et finit ce jour (fin null si elle n'est pas dite) ;
+// `debut` : commence ce jour et finit plus tard ; `fin` : a commencé avant et finit ce jour.
+export function heureDeLaCarte(evenement, jour) {
+  if (!evenement.avecHeure) return { sorte: 'journee', debut: null, fin: null };
+  const [premier, dernier] = [evenement.debut === jour, evenement.fin === jour];
+  const debut = premier && evenement.heureDebut ? enMinutes(evenement.heureDebut) : null;
+  const fin = dernier && evenement.heureFin ? enMinutes(evenement.heureFin) : null;
+  if (premier && dernier) return { sorte: debut === null ? 'journee' : 'jour', debut, fin: fin !== null && fin > debut ? fin : null };
+  if (premier && debut !== null) return { sorte: 'debut', debut, fin: null };
+  if (dernier && fin !== null) return { sorte: 'fin', debut: null, fin };
+  return { sorte: 'journee', debut: null, fin: null };
+}
+
+// Les colonnes : { jour, cartes, mince }. Une colonne est mince quand son jour est vide et que c'est un week-end ou qu'un autre jour a quelque chose (jamais dans la vue Jour).
+export function colonnesDeCartes(evenements, jours) {
+  const colonnes = jours.map(jour => ({ jour, cartes: cartesDuJour(evenements, jour) }));
+  const remplie = colonnes.some(colonne => colonne.cartes.length);
+  return colonnes.map(colonne => ({ ...colonne, mince: jours.length > 1 && !colonne.cartes.length && (estWeekEnd(colonne.jour) || remplie) }));
+}

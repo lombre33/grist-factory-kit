@@ -19,6 +19,8 @@ export const LIGNES = [
   { id: 8, titre: 'Autre à planifier', modifiable: true },
   { id: 9, titre: 'Date cassée', debut: 'demain' },
 ];
+// Les vues que le module dessine (etat().vues, correctif 0003).
+export const VUES = ['mois', 'semaine', 'jour', 'annee', 'liste'];
 export const HEURES = [
   { id: 20, titre: 'Point équipe', debut: '2026-11-03T09:30', fin: '2026-11-03T10:30' },
   { id: 21, titre: 'Atelier', debut: '2026-11-03T10:00', fin: '2026-11-03T12:00' },
@@ -210,7 +212,7 @@ const ESSAIS = [
     assert.equal(await page.locator('.cal-fond').last().getAttribute('data-jour'), '2026-11-08');
     assert.equal(await page.locator('.cal-colonne').count(), 7);
     assert.match(await titre(page), /2.*8 nov.*2026/);
-    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'semaine', jourCourant: '2026-11-03', titre: await titre(page), debut: '2026-11-02', fin: '2026-11-08', sansDate: 2, plateau: false });
+    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'semaine', jourCourant: '2026-11-03', titre: await titre(page), debut: '2026-11-02', fin: '2026-11-08', sansDate: 2, plateau: false, vues: VUES });
     assert.equal(await page.locator('.cal-bande .cal-evt[data-id="1"]').count(), 1);
     await page.getByRole('button', { name: 'Suivant' }).click();
     assert.equal(await page.locator('.cal-fond').first().getAttribute('data-jour'), '2026-11-09');
@@ -224,7 +226,7 @@ const ESSAIS = [
     await page.getByRole('button', { name: 'Suivant' }).click();
     assert.equal(await titre(page), 'Mercredi 4 novembre 2026');
     assert.equal(await page.locator('.cal-colonne').getAttribute('data-jour'), '2026-11-04');
-    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'jour', jourCourant: '2026-11-04', titre: 'Mercredi 4 novembre 2026', debut: '2026-11-04', fin: '2026-11-04', sansDate: 2, plateau: false });
+    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'jour', jourCourant: '2026-11-04', titre: 'Mercredi 4 novembre 2026', debut: '2026-11-04', fin: '2026-11-04', sansDate: 2, plateau: false, vues: VUES });
   }],
   ['les blocs horaires : à leur heure, de leur durée, côte à côte quand ils se chevauchent', async ({ ouvrir }) => {
     const page = await ouvrir({ lignes: HEURES, options: { vue: 'semaine' } });
@@ -316,7 +318,7 @@ const ESSAIS = [
     assert.equal(await titre(page), 'Octobre 2026');
     await page.getByRole('button', { name: 'Aujourd\'hui' }).click();
     assert.equal(await titre(page), 'Novembre 2026');
-    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'mois', jourCourant: '2026-11-03', titre: 'Novembre 2026', debut: '2026-11-01', fin: '2026-11-30', sansDate: 2, plateau: false });
+    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'mois', jourCourant: '2026-11-03', titre: 'Novembre 2026', debut: '2026-11-01', fin: '2026-11-30', sansDate: 2, plateau: false, vues: VUES });
   }],
   ['en anglais : les textes, les noms des jours et les numéros de semaine suivent', async ({ ouvrir }) => {
     const page = await ouvrir({ options: { langue: 'en' } });

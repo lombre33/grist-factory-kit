@@ -8,9 +8,16 @@ const raison = ligne => normaliserLigne(ligne).erreur;
 test('une ligne complète devient un événement', () => {
   const e = un({ id: 7, titre: 'Rédiger', debut: '2026-11-03', fin: '2026-11-05', statut: 'En cours', couleur: { fond: '#aabbcc', texte: '#000' }, responsables: ['Personne A', 'Personne B'] });
   assert.deepEqual(e, {
-    id: 7, titre: 'Rédiger', statut: 'En cours', couleur: { fond: '#aabbcc', texte: '#000' }, responsables: ['Personne A', 'Personne B'], modifiable: true,
+    id: 7, titre: 'Rédiger', statut: 'En cours', categorie: '', lieu: '', couleur: { fond: '#aabbcc', texte: '#000' }, responsables: ['Personne A', 'Personne B'], modifiable: true,
     debut: '2026-11-03', fin: '2026-11-05', heureDebut: null, heureFin: null, avecHeure: false, sansDate: false,
   });
+});
+
+test('la catégorie et le lieu (correctif 0003) : des textes, vides par défaut, jamais réparés', () => {
+  const e = un({ id: 8, titre: 'Atelier', debut: '2026-11-03', categorie: 'Atelier', lieu: 'Salle Lovelace' });
+  assert.deepEqual([e.categorie, e.lieu], ['Atelier', 'Salle Lovelace']);
+  assert.deepEqual([un({ id: 9, debut: '2026-11-03', categorie: 12, lieu: null }).categorie, un({ id: 9, debut: '2026-11-03', lieu: null }).lieu], ['12', '']);
+  assert.deepEqual([un({ id: 10, categorie: 'Tâche' }).categorie, un({ id: 10, categorie: 'Tâche' }).sansDate], ['Tâche', true], 'une ligne sans date garde sa catégorie');
 });
 
 test('début seul ou fin seule : un événement d\'un jour', () => {

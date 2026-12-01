@@ -54,12 +54,13 @@ function construireJour(ctx, { jour, dansLeMois }, colonne) {
   return { fond, numero };
 }
 
-export function construireZone(ctx, ligne, evenements, maxPistes) {
+// `numeros` : false pour la bande « Journée » des vues Semaine et Jour, dont l'en-tête porte déjà les jours (la case du jour reste cliquable).
+export function construireZone(ctx, ligne, evenements, maxPistes, { numeros = true } = {}) {
   const jours = ligne.map(cellule => cellule.jour);
   const placement = placerSemaine(evenements, jours, { maxPistes });
   const cellules = ligne.map((cellule, colonne) => construireJour(ctx, cellule, colonne));
   const fonds = h('div', { class: 'cal-fonds' }, cellules.map(c => c.fond));
-  const grille = h('div', { class: 'cal-jours', vars: { '--cal-pistes': maxPistes } }, cellules.map(c => c.numero));
+  const grille = h('div', { class: 'cal-jours', vars: { '--cal-pistes': maxPistes } }, numeros ? cellules.map(c => c.numero) : null);
   const zone = h('div', { class: 'cal-zone', vars: { '--cal-n': jours.length } }, fonds, grille);
   for (const segment of placement.segments) grille.append(construireEvenement(ctx, segment, jours, zone));
   placement.caches.forEach((nombre, colonne) => {

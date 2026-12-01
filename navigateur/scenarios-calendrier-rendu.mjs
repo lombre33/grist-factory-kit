@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { check, click, visibleTexts } from './aide.mjs';
 import { light, dark, cssRgb, ratio } from '../test/jetons.mjs';
 import { HEURES, LIGNES, ouvrirCalendrier } from './scenarios-calendrier-gestes.mjs';
+import { AGENDA } from './scenarios-calendrier-vues.mjs';
 
 const MOTS = {
   fr: { titre: 'Novembre 2026', jours: ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'], semaine: 'S44', aujourdhui: 'Aujourd\'hui', sansDate: 'Sans date', mois: 'Mois', ecartee: 'Une tâche écartée', titreJour: 'Mardi 3 novembre 2026', listeJour: 'Tâches du', jourListe: 'Vendredi 13 novembre 2026' },
@@ -12,7 +13,16 @@ const MOTS = {
 };
 const PLEIN = ['.cal-titre', '.cal-fleche', '.cal-aujourdhui', '.cal-vue', '.cal-plateau-bouton', '.cal-compte', '.cal-nom', '.cal-sem', '.cal-num', '.cal-evt:not([data-id="1"])', '.cal-plus', '.cal-avis',
   '.cal-plateau-aide', '.cal-puce'];
-const HORAIRE = ['.cal-titre', '.cal-vue', '.cal-nom', '.cal-sem', '.cal-num', '.cal-etiquette', '.cal-bloc', '.cal-evt', '.cal-heure'];
+const HORAIRE = ['.cal-titre', '.cal-vue', '.cal-nom', '.cal-sem', '.cal-num', '.cal-etiquette', '.cal-bloc', '.cal-evt', '.cal-heure', '.cal-tete-nom', '.cal-tete-num', '.cal-coin', '.cal-journee'];
+// Les vues du correctif 0003, sur des lignes sans couleur de Grist (les couleurs d'une personne ne se mesurent pas ici).
+const V4 = {
+  cartes: ['.cal-cartes-nom .cal-long', '.cal-cartes-date .cal-long', '.cal-cartes-aujourdhui', '.cal-cartes-note', '.cal-carte-heure', '.cal-carte-type', '.cal-carte-titre', '.cal-carte-lieu',
+    '.cal-carte-qui', '.cal-cartes-ajouter', '.cal-mince .cal-court'],
+  annee: ['.cal-an-nom', '.cal-an-nombre', '.cal-an-jour', '.cal-an-legende span'],
+  liste: ['.cal-agenda-grouper', '.cal-agenda-choix', '.cal-agenda-note', '.cal-agenda-date small', '.cal-agenda-date b', '.cal-agenda-date span', '.cal-affiche-type', '.cal-affiche-heure',
+    '.cal-agenda-titre', '.cal-agenda-lieu', '.cal-agenda-statut'],
+};
+const OPTIONS_V4 = { cartes: { vue: 'semaine', modeSemaine: 'evenements' }, annee: { vue: 'annee' }, liste: { vue: 'liste' } };
 const shot = (env, page, system, lang, name) => page.screenshot({ path: join(env.shots, `calendrier-${name}-${system === 'dark' ? 'sombre' : 'clair'}-${lang}.png`) });
 
 // Le contraste de chaque texte visible qui répond à `selectors` : la liste de ceux qui tiennent moins de 4,5:1, et combien ont été mesurés (un essai qui ne mesure rien ne prouve rien).
@@ -67,6 +77,17 @@ async function semaineOuJour(env, page, tag, lang, system, vue) {
   await shot(env, page, system, lang, vue);
 }
 
+// Les cartes, l'Année et la Liste, à 1200 × 640 : chaque texte tient 4,5:1 sur ses fonds, en clair et en sombre.
+async function vuesV4(env, ouvertes, base, tag, lang, system) {
+  const lignes = AGENDA.map(({ couleur, ...ligne }) => ligne);
+  for (const [vue, selecteurs] of Object.entries(V4)) {
+    const page = await ouvrirCalendrier(env, ouvertes, { ...base, lignes, largeur: 1200, hauteur: 640, options: OPTIONS_V4[vue] });
+    const { mesures, trop } = await contrastes(page, selecteurs);
+    check(`[${tag}] ${vue} (correctif 0003) : chaque texte tient 4,5:1 (${mesures} textes mesurés)`, mesures >= 20 && trop.length === 0, trop.length ? trop : `${mesures} mesurés`);
+    await shot(env, page, system, lang, `vue-${vue}`);
+  }
+}
+
 export async function rendu(env, system, locale) {
   const lang = locale.startsWith('fr') ? 'fr' : 'en';
   const tag = `${system === 'dark' ? 'sombre' : 'clair'} ${lang}`;
@@ -80,6 +101,7 @@ export async function rendu(env, system, locale) {
     const horaire = await ouvrirCalendrier(env, ouvertes, { ...base, lignes: HEURES });
     await semaineOuJour(env, horaire, tag, lang, system, vue);
   }
-  check(`[${tag}] aucune erreur ni avertissement de console dans les quatre vues`, ouvertes.every(ouverte => (ouverte.erreurs || []).length === 0), ouvertes.map(ouverte => ouverte.erreurs));
+  await vuesV4(env, ouvertes, base, tag, lang, system);
+  check(`[${tag}] aucune erreur ni avertissement de console dans les sept vues`, ouvertes.every(ouverte => (ouverte.erreurs || []).length === 0), ouvertes.map(ouverte => ouverte.erreurs));
   for (const ouverte of ouvertes) await ouverte.context().close();
 }

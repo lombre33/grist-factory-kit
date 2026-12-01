@@ -31,7 +31,7 @@ const ESSAIS = [
     const colonne = await boite(page, '.cal-colonne[data-jour="2026-11-03"]');
     assert.equal(Math.round(colonne.height), 12 * 40);
     const etiquettes = await page.locator('.cal-etiquette').allInnerTexts();
-    assert.deepEqual([etiquettes.length, etiquettes[0], etiquettes[1], etiquettes.at(-1)], [12, '', '09:00', '19:00']);
+    assert.deepEqual([etiquettes.length, etiquettes[0], etiquettes[1], etiquettes.at(-1)], [12, '08:00', '09:00', '19:00']);
     assert.equal(await page.locator('.cal-heures').evaluate(e => e.scrollTop), 0, 'la plage commence après 7 h : rien à défiler');
     const point = await boite(page, '.cal-bloc[data-id="20"]');
     assert.deepEqual([ecart(point, colonne), Math.round(point.height)], [60, 40]);
@@ -90,7 +90,7 @@ const ESSAIS = [
     assert.match(await page.locator('.cal-titre').innerText(), /^2\s*–\s*6 nov\. 2026$/);
     const etat = await page.evaluate(() => kit.calendrier.etat());
     assert.deepEqual([etat.debut, etat.fin], ['2026-11-02', '2026-11-06']);
-    await page.locator('.cal-bande .cal-fond[data-jour="2026-11-06"]').click({ position: { x: 30, y: 40 } });
+    await page.locator('.cal-bande .cal-fond[data-jour="2026-11-06"]').click({ position: { x: 30, y: 12 } });
     await page.keyboard.type('Vendredi');
     await page.keyboard.press('Enter');
     assert.deepEqual(await appels(page, 'ajouter'), [{ debut: '2026-11-06', titre: 'Vendredi' }], 'le dernier fond est bien le vendredi');
@@ -107,13 +107,13 @@ const ESSAIS = [
     const mois = await ouvrir({ options: { formatHeure: 'lisible' } });
     assert.equal(await mois.locator('.cal-evt[data-id="4"]').innerText(), '9 h 30 Atelier');
   }],
-  ['l\'hôte retire les numéros de semaine : plus de colonne dans le mois ; dans la Semaine, la bande garde la place vide, au-dessus des colonnes', async ({ ouvrir }) => {
+  ['l\'hôte retire les numéros de semaine : plus de colonne dans le mois ; dans la Semaine, le coin de l\'en-tête se vide, la bande garde « Journée », au-dessus des colonnes', async ({ ouvrir }) => {
     const mois = await ouvrir({ options: { numerosSemaine: false } });
     assert.equal(await mois.locator('.cal-corps .cal-sem:visible').count(), 0);
     const [entete, fond] = [await boite(mois, '.cal-entete'), await boite(mois, '.cal-corps .cal-fond')];
     assert.ok(fond.x - entete.x < 2, 'la grille commence au bord gauche');
     const semaine = await ouvrir({ lignes: HEURES, options: { vue: 'semaine', numerosSemaine: false } });
-    assert.equal(await semaine.locator('.cal-bande .cal-sem').evaluate(e => getComputedStyle(e).visibility), 'hidden');
+    assert.deepEqual([await semaine.locator('.cal-coin').innerText(), await semaine.locator('.cal-bande .cal-sem').innerText()], ['', 'Journée']);
     const [bande, colonne] = [await boite(semaine, '.cal-bande .cal-fond[data-jour="2026-11-04"]'), await boite(semaine, '.cal-colonne[data-jour="2026-11-04"]')];
     assert.ok(Math.abs(bande.x - colonne.x) < 2, JSON.stringify({ bande, colonne }));
     const avec = await ouvrir();

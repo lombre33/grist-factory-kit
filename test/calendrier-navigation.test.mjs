@@ -13,11 +13,32 @@ test('un jour demandé par l\'hôte est respecté', () => {
   assert.equal(jourInitial('2026-02-10', new Date(2026, 10, 3)), '2026-02-10');
 });
 
-test('vueValide : mois par défaut', () => {
-  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour']);
-  assert.equal(vueValide('jour'), 'jour');
-  assert.equal(vueValide('semaine'), 'semaine');
-  for (const faux of ['annee', '', null, undefined, 3]) assert.equal(vueValide(faux), 'mois');
+test('vueValide : mois par défaut ; Année et Liste viennent avec le correctif 0003', () => {
+  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour', 'annee', 'liste']);
+  for (const vue of VUES) assert.equal(vueValide(vue), vue);
+  for (const faux of ['year', 'Annee', '', null, undefined, 3]) assert.equal(vueValide(faux), 'mois');
+});
+
+test('voisin : une année plus loin pour l\'Année (le 29 février ramené au 28), une semaine pour la Liste', () => {
+  assert.equal(voisin('annee', '2026-11-24', 1), '2027-11-24');
+  assert.equal(voisin('annee', '2028-02-29', -1), '2027-02-28');
+  assert.equal(voisin('liste', '2026-11-24', 1), '2026-12-01');
+  assert.equal(voisin('liste', '2026-11-24', -1), '2026-11-17');
+});
+
+test('periodeDe : l\'année entière ; la Liste part du premier jour de la semaine (lundi, ou dimanche si l\'hôte le demande)', () => {
+  assert.deepEqual(periodeDe('annee', '2026-11-24'), { debut: '2026-01-01', fin: '2026-12-31' });
+  assert.deepEqual(periodeDe('liste', '2026-11-24'), { debut: '2026-11-23', fin: '2026-11-23' });
+  assert.deepEqual(periodeDe('liste', '2026-11-24', 0), { debut: '2026-11-22', fin: '2026-11-22' });
+  assert.deepEqual(periodeDe('liste', '2027-01-01'), { debut: '2026-12-28', fin: '2026-12-28' });
+});
+
+test('titreDeLaPeriode : « 2026 » pour l\'Année, « À partir du 23 novembre 2026 » pour la Liste (la phrase vient des textes du module)', () => {
+  assert.equal(titreDeLaPeriode('annee', '2026-11-24', 'fr'), '2026');
+  assert.equal(titreDeLaPeriode('annee', '2026-11-24', 'en'), '2026');
+  assert.equal(titreDeLaPeriode('liste', '2026-11-24', 'fr', 1, { aPartirDu: jour => `À partir du ${jour}` }), 'À partir du 23 novembre 2026');
+  assert.equal(titreDeLaPeriode('liste', '2026-11-24', 'en', 1, { aPartirDu: jour => `From ${jour}` }), 'From November 23, 2026');
+  assert.equal(titreDeLaPeriode('liste', '2026-11-24', 'fr'), '23 novembre 2026', 'sans phrase, le jour seul');
 });
 
 test('voisin : un mois ou une semaine plus loin', () => {

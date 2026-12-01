@@ -120,7 +120,7 @@ function construireColonne(ctx, jour, plage) {
 export function construireHoraire(ctx, jours) {
   const plage = ctx.plage();
   const heures = Array.from({ length: plage.fin - plage.debut }, (_, i) => plage.debut + i);
-  const etiquettes = h('div', { class: 'cal-etiquettes', 'aria-hidden': 'true' }, heures.map(heure => h('div', { class: 'cal-etiquette' }, heure === plage.debut ? '' : ctx.ecrireHeure(heure * 60))));
+  const etiquettes = h('div', { class: 'cal-etiquettes', 'aria-hidden': 'true' }, heures.map(heure => h('div', { class: 'cal-etiquette' }, ctx.ecrireHeure(heure * 60))));
   const colonnes = h('div', { class: 'cal-colonnes', vars: { '--cal-n': jours.length } }, jours.map(jour => construireColonne(ctx, jour, plage)));
   const grille = h('div', { class: 'cal-heures', vars: { '--cal-heures-n': heures.length } }, etiquettes, colonnes);
   placerMaintenant(ctx, grille);

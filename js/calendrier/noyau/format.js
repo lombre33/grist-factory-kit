@@ -1,5 +1,5 @@
 // Les noms des jours et des mois, par Intl, sur des jours civils (lus en UTC pour qu'aucun fuseau ne décale un jour).
-import { joursDeSemaine, numeroDeJour } from './dates.js';
+import { debutDeSemaine, joursDeSemaine, numeroDeJour } from './dates.js';
 
 const MS_PAR_JOUR = 86400000;
 const date = jour => new Date(numeroDeJour(jour) * MS_PAR_JOUR);
@@ -30,9 +30,19 @@ export const libelleJour = (jour, langue) => formateur(langue, { weekday: 'long'
 export const numeroDuJour = jour => String(Number(jour.slice(8, 10)));
 export const premierDuMoisAffiche = (jour, langue) => formateur(langue, { month: 'short' }).format(date(jour)).replace(/\.$/, '');
 
-// Le titre de la période, celui de la barre : « Novembre 2026 », « 2 – 8 nov. 2026 », « Mercredi 4 novembre 2026 ». L'hôte qui dessine sa barre le reçoit tel quel (onEtat, etat()).
-export function titreDeLaPeriode(vue, jour, langue, premier = 1, { weekEnds = true } = {}) {
+// « Lundi », « 23 nov. », « novembre » : l'en-tête des cartes, la Liste, les mois de l'Année.
+export const nomLong = (jour, langue) => majuscule(formateur(langue, { weekday: 'long' }).format(date(jour)));
+export const jourMoisCourt = (jour, langue) => formateur(langue, { day: 'numeric', month: 'short' }).format(date(jour));
+export const moisAnneeCourt = (jour, langue) => formateur(langue, { month: 'short', year: 'numeric' }).format(date(jour));
+export const nomDuMois = (jour, langue) => formateur(langue, { month: 'long' }).format(date(jour));
+export const jourEtMois = (jour, langue) => formateur(langue, { day: 'numeric', month: 'long', year: 'numeric' }).format(date(jour));
+
+// Le titre de la période, celui de la barre : « Novembre 2026 », « 2 – 8 nov. 2026 », « Mercredi 4 novembre 2026 », « 2026 » ; pour la Liste, `aPartirDu` reçoit le jour d'où elle part
+// (« 23 novembre 2026 ») et rend la phrase de la langue. L'hôte qui dessine sa barre le reçoit tel quel (onEtat, etat()).
+export function titreDeLaPeriode(vue, jour, langue, premier = 1, { weekEnds = true, aPartirDu = texte => texte } = {}) {
   if (vue === 'jour') return majuscule(libelleJour(jour, langue));
+  if (vue === 'annee') return jour.slice(0, 4);
+  if (vue === 'liste') return aPartirDu(jourEtMois(debutDeSemaine(jour, premier), langue));
   if (vue === 'semaine') return titreDeSemaine(joursDeSemaine(jour, premier, { weekEnds }), langue);
   return titreDuMois(jour, langue);
 }

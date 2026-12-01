@@ -39,6 +39,8 @@ export function normaliserLigne(ligne) {
     id: ligne.id,
     titre: VIDE(ligne.titre) ? '' : String(ligne.titre),
     statut: VIDE(ligne.statut) ? '' : String(ligne.statut),
+    categorie: VIDE(ligne.categorie) ? '' : String(ligne.categorie),
+    lieu: VIDE(ligne.lieu) ? '' : String(ligne.lieu),
     couleur: couleurValide(ligne.couleur),
     responsables: listeDeTextes(ligne.responsables),
     modifiable: ligne.modifiable !== false,
