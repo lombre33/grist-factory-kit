@@ -2,7 +2,7 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
-## Prochaine version : le calendrier laisse à l'hôte sa barre, sa fiche en bulle et sa bulle de création (demande de Calendar+, 01/12/2026)
+## 0.33.0 : le calendrier laisse à l'hôte sa barre, sa fiche en bulle et sa bulle de création (demande de Calendar+, 01/12/2026)
 
 Demande de Calendar+ (maquette v4.1 validée par son porteur le 01/12, lots B et C de son `docs/plan.md`, section 8) : l'hôte dessine **une barre unique** (la sienne, avec sa recherche, Annuler / Rétablir et ses menus), ouvre la fiche d'un événement **dans une bulle près de lui**, et crée dans **sa propre bulle**. Tout est additif : un hôte qui ne change rien (Tuesday) garde la barre, la saisie rapide et les rappels d'avant ; le numéro de version est à choisir par GFS.
 
