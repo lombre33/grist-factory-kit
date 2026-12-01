@@ -25,6 +25,15 @@ Quatrième correctif de Calendar+ (`docs/demandes-gfs/0004-*.patch` de son dép�
 - **Noyau** : `ongletVoisin(jours, courant, touche)` (`noyau/cartes.js`).
 - **Essais** : 1 sous Node ; 2 dans Chromium (aucun rôle de tableau hors d'un tableau dans les six vues ; les onglets au clavier). Ils échouent sur le 0003 seul.
 
+## Prochaine version, suite : le titre des fenêtres au niveau 2 (demande de Calendar+, 01/12/2026)
+
+Cinquième correctif de Calendar+ (`docs/demandes-gfs/0005-*.patch` de son dépôt, après le 0004). **Touche toutes les apps** : à GFS de juger.
+
+- **`ModalBase`** : le titre d'une fenêtre est un `<h2>` (il était `<h3>`) ; même apparence (`.pp-modal-header h2`, 14,5 px en gras). Une app dont la page a son titre de niveau 1
+  ne saute plus de niveau à l'ouverture d'une fenêtre (RGAA 9.1, axe-core `heading-order`, relevé par l'audit gwaudit de Calendar+). **Une app qui stylait ou cherchait
+  `.pp-modal-header h3` (ou `h3` dans une fenêtre) passe à `h2`.**
+- **Essais** : 1 vérification de plus dans Chromium (la fenêtre libre : un `h2` à 14,5 px en gras) ; les scénarios des saisies, de la couleur et des noms cherchent `h2`.
+
 ## 0.34.0 : la grille des heures v4 et les réglages d'affichage du calendrier (demande de Calendar+, 01/12/2026)
 
 Deuxième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0002-*.patch` de son dépôt, à appliquer après le 0001). Les réglages sont des options : sans elles, la grille garde ses 24 heures, ses heures « 09:30 », ses sept jours et ses numéros de semaine.

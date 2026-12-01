@@ -58,10 +58,11 @@ function giveFocusBack(win, back) {
 }
 
 // Le cadre de la fenêtre, sans rien dedans : à remplir par `win.title`, `win.body` (contenu) et `win.actions` (boutons, ou `win.addButtons`), puis à ouvrir par `win.show()`.
-// Options : id (du voile : styles et tests s'y accrochent), titleId (du <h3>, aria-labelledby), boxClass et actionsClass, size ('sm' 400 px, 'md' 480 px par défaut, 'lg' 960 px,
+// Options : id (du voile : styles et tests s'y accrochent), titleId (du <h2>, aria-labelledby), boxClass et actionsClass, size ('sm' 400 px, 'md' 480 px par défaut, 'lg' 960 px,
 // plafonné à la largeur du panneau), onEscape (défaut : fermer), restoreFocus (rendre le focus à l'élément qui l'avait à l'ouverture, vrai par défaut).
 function create(opts) {
-  const title = h('h3', { id: opts.titleId });
+  // Un titre de niveau 2 : sous le titre de niveau 1 de l'app, sans sauter de niveau (RGAA 9.1, axe-core heading-order).
+  const title = h('h2', { id: opts.titleId });
   const body = h('div', { class: 'pp-modal-body' });
   const actions = h('div', { class: opts.actionsClass ? `pp-modal-actions ${opts.actionsClass}` : 'pp-modal-actions' });
   const box = h('div', {

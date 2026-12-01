@@ -255,7 +255,7 @@ async function dialogStart(page, tag, words) {
   const body = await page.$eval(`${BOX} .pp-modal-body`, el => [el.scrollHeight, el.clientHeight]);
   check(`[${tag}] la fenêtre tient dans le panneau de 700 × 400 (marge de 12 px) sans défilement : ${Math.round(box.width)} × ${Math.round(box.height)}, contenu ${body[0]} px dans ${body[1]}`, inside(box) && body[0] <= body[1], { box, body });
   check(`[${tag}] dialogue modal nommé « ${words.title} » par son titre`, await page.$eval(BOX, el => el.getAttribute('role') === 'dialog' && el.getAttribute('aria-modal') === 'true'
-    && document.getElementById(el.getAttribute('aria-labelledby')).textContent === el.querySelector('h3').textContent) && (await texts(page, `${BOX} h3`)).join() === words.title);
+    && document.getElementById(el.getAttribute('aria-labelledby')).textContent === el.querySelector('h2').textContent) && (await texts(page, `${BOX} h2`)).join() === words.title);
   const hex = await page.evaluate(() => { const input = document.querySelector('.cp-hex'); return { active: document.activeElement === input, value: input.value, from: input.selectionStart, to: input.selectionEnd }; });
   check(`[${tag}] le focus arrive sur le code hexadécimal, sélectionné en entier : taper remplace la couleur`, hex.active && hex.value === START.toUpperCase() && hex.from === 0 && hex.to === hex.value.length, hex);
   const fields = await fieldsOf(page);
@@ -416,7 +416,7 @@ async function dialogContrast(page, tag, system) {
   await openDialog(page);
   await page.keyboard.type('#1');
   const wrong = [];
-  for (const selector of ['h3', '.cp-label', '.cp-caption', '.cp-hint', '.cp-keep legend', '.cp-keep-row span', '.cp-channel span']) {
+  for (const selector of ['h2', '.cp-label', '.cp-caption', '.cp-hint', '.cp-keep legend', '.cp-keep-row span', '.cp-channel span']) {
     const color = await page.$eval(`${BOX} ${selector}`, el => getComputedStyle(el).color);
     const value = contrastOf(color, await backdrop(page, `${BOX} ${selector}`));
     if (value < 4.5) wrong.push({ selector, value });

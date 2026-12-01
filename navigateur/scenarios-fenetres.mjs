@@ -121,7 +121,7 @@ async function colours(page, tag, theme) {
   const scrim = (await paint(page, MODAL)).background;
   check(`[${tag}] le cadre est sur --surface et le voile sur --pp-scrim du thème`, box.background === cssRgb(tokens['--surface']) && JSON.stringify(numbers(scrim).map(n => Math.round(n * 100) / 100)) === JSON.stringify(numbers(tokens['--pp-scrim']).map(n => Math.round(n * 100) / 100)), { box, scrim, expected: tokens['--pp-scrim'] });
   const pairs = {
-    'le titre': [await paint(page, `${BOX} h3`), box.background],
+    'le titre': [await paint(page, `${BOX} h2`), box.background],
     'le message': [await paint(page, '#pp-dialog-message'), box.background],
     '« Annuler »': [await paint(page, `${MODAL} .pp-modal-actions button:first-of-type`), box.background],
     'le bouton principal (blanc sur --accent-solid)': [await paint(page, `${MODAL} .pp-modal-primary`), null],
@@ -163,6 +163,8 @@ export async function ownWindow(env, system) {
   const [first, cancel] = [await rect(page, '#own-modal .pp-modal-danger'), await rect(page, '#own-modal .pp-modal-actions button:nth-of-type(2)')];
   check(`[${tag}] l'espace pousse « Annuler » et le principal à droite, le bouton de tête reste à gauche`, first.x < 60 && cancel.x > 350, { first, cancel });
   check(`[${tag}] le focus arrive sur le premier champ du contenu`, (await focused(page)) === 'own-name');
+  const titre = await page.$eval('#own-modal .pp-modal-header > :first-child', node => ({ tag: node.tagName.toLowerCase(), size: getComputedStyle(node).fontSize, weight: getComputedStyle(node).fontWeight }));
+  check(`[${tag}] le titre de la fenêtre est de niveau 2, sous celui de l'app (RGAA 9.1, axe-core heading-order), à 14,5 px en gras`, titre.tag === 'h2' && titre.size === '14.5px' && titre.weight === '700', titre);
   const danger = await paint(page, '#own-modal .pp-modal-danger');
   const surface = (await paint(page, '#own-modal .pp-modal-box')).background;
   check(`[${tag}] le bouton de tête (--danger-ink) tient 4,5:1 sur le cadre : ${contrastOf(danger.color, surface).toFixed(2)}:1`, contrastOf(danger.color, surface) >= 4.5);

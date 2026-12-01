@@ -42,7 +42,7 @@ async function contrasts(page, tag, what, selectors) {
 // La fenêtre avant le clic : ce qu'elle dit, où elle tient, qui a le focus, et le fait qu'elle ne se ferme pas sans qu'on ait cliqué.
 async function ready(env, tag, system, locale, words) {
   const { page, warnings } = await open(env, tag, 'ready', system, locale, true);
-  check(`[${tag}] la fenêtre s'ouvre toute seule pour un propriétaire, titre « ${words.title} »`, (await isOpen(page)) && (await page.$eval(`${BOX} h3`, el => el.textContent)) === words.title);
+  check(`[${tag}] la fenêtre s'ouvre toute seule pour un propriétaire, titre « ${words.title} »`, (await isOpen(page)) && (await page.$eval(`${BOX} h2`, el => el.textContent)) === words.title);
   check(`[${tag}] elle tient dans le panneau de 700 × 400, 12 px de marge, titre et bouton visibles`, inside(await rect(page, BOX)) && (await rect(page, `${BOX} .pp-modal-actions`)).bottom <= 388.5, await rect(page, BOX));
   check(`[${tag}] un seul bouton, « ${words.start} » (pas d'Annuler : la fenêtre est bloquante), et le focus dessus`, (await buttons(page)).join() === words.start && (await focused(page)) === words.start, await buttons(page));
   const text = await bodyText(page);
@@ -70,7 +70,7 @@ async function ready(env, tag, system, locale, words) {
   check(`[${tag}] Entrée referme la liste`, !(await opened()));
   await press(page, 'Tab');
   check(`[${tag}] rien n'est écrit dans le document tant qu'on n'a pas cliqué`, unseen === 0);
-  await contrasts(page, tag, 'avant le clic', ['.nu-box h3', '.nu-text', '.nu-pairs code', '.pp-modal-primary']);
+  await contrasts(page, tag, 'avant le clic', ['.nu-box h2', '.nu-text', '.nu-pairs code', '.pp-modal-primary']);
   check(`[${tag}] aucun avertissement de la console (clé de traduction inconnue…)`, warnings.length === 0, warnings);
 
   await clickButton(page, words.start);
