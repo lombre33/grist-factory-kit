@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normaliser } from '../js/calendrier/noyau/evenements.js';
-import { cartesDuJour, colonnesDeCartes, heureDeLaCarte } from '../js/calendrier/noyau/cartes.js';
+import { cartesDuJour, colonnesDeCartes, heureDeLaCarte, ongletVoisin } from '../js/calendrier/noyau/cartes.js';
 import { moisDeLAnnee, niveauDuJour, nombresParJour } from '../js/calendrier/noyau/annee.js';
 import { listeAPartirDe, motifDe, PAR_PAGE } from '../js/calendrier/noyau/liste.js';
 import { joursDeSemaine } from '../js/calendrier/noyau/dates.js';
@@ -45,6 +45,19 @@ test('colonnes minces : un jour vide se réduit quand c\'est un week-end ou qu\'
   const vide = colonnesDeCartes([], jours);
   assert.deepEqual(vide.filter(c => c.mince).map(c => c.jour), ['2026-11-28', '2026-11-29'], 'une semaine vide garde ses jours ouvrés pleins');
   assert.equal(colonnesDeCartes([], ['2026-11-29'])[0].mince, false);
+});
+
+test('onglets des jours au clavier : → et ← au voisin, en boucle ; Début et Fin aux bouts ; une autre touche ne choisit rien', () => {
+  const jours = ['2026-11-02', '2026-11-03', '2026-11-04'];
+  assert.equal(ongletVoisin(jours, '2026-11-03', 'ArrowRight'), '2026-11-04');
+  assert.equal(ongletVoisin(jours, '2026-11-03', 'ArrowLeft'), '2026-11-02');
+  assert.equal(ongletVoisin(jours, '2026-11-04', 'ArrowRight'), '2026-11-02', 'du dernier au premier');
+  assert.equal(ongletVoisin(jours, '2026-11-02', 'ArrowLeft'), '2026-11-04', 'du premier au dernier');
+  assert.equal(ongletVoisin(jours, '2026-11-03', 'Home'), '2026-11-02');
+  assert.equal(ongletVoisin(jours, '2026-11-03', 'End'), '2026-11-04');
+  assert.equal(ongletVoisin(jours, '2026-11-07', 'ArrowRight'), '2026-11-03', 'un jour courant hors des onglets compte comme le premier');
+  for (const touche of ['ArrowDown', 'Enter', ' ', 't']) assert.equal(ongletVoisin(jours, '2026-11-03', touche), null, touche);
+  assert.equal(ongletVoisin([], '2026-11-03', 'ArrowRight'), null);
 });
 
 test('Année : le niveau de teinte d\'un jour (rien, 1, 2 ou 3, 4 et plus)', () => {

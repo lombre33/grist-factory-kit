@@ -14,7 +14,7 @@ const etiquetteJournee = ctx => h('div', { class: 'cal-sem cal-journee' }, ctx.t
 
 function bandeSemaine(ctx, ligne) {
   const joursEntiers = ctx.modele.evenements.filter(evenement => !evenement.avecHeure);
-  return h('div', { class: 'cal-ligne cal-bande', role: 'row' }, etiquetteJournee(ctx), construireZone(ctx, ligne, joursEntiers, BARRES_DE_LA_BANDE, { numeros: false }));
+  return h('div', { class: 'cal-ligne cal-bande' }, etiquetteJournee(ctx), construireZone(ctx, ligne, joursEntiers, BARRES_DE_LA_BANDE, { numeros: false }));
 }
 
 function bandeJour(ctx, jour) {

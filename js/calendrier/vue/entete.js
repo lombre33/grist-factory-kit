@@ -17,16 +17,16 @@ function teteDuJour(ctx, jour, cliquable) {
   const aujourdhui = jour === ctx.aujourdhui();
   const classes = ['cal-tete-jour', aujourdhui ? 'cal-tete-aujourdhui' : '', estWeekEnd(jour) ? 'cal-tete-we' : ''].filter(Boolean).join(' ');
   const contenu = [h('span', { class: 'cal-tete-nom' }, nomCourt(jour, ctx.langue)), h('span', { class: 'cal-tete-num' }, numeroDuJour(jour))];
-  if (!cliquable) return h('div', { class: classes, role: 'columnheader', 'aria-current': aujourdhui ? 'date' : undefined, dataset: { jour } }, contenu);
+  if (!cliquable) return h('div', { class: classes, 'aria-current': aujourdhui ? 'date' : undefined, dataset: { jour } }, contenu);
   return h('button', {
-    type: 'button', class: classes, role: 'columnheader', dataset: { jour }, 'aria-current': aujourdhui ? 'date' : undefined,
+    type: 'button', class: classes, dataset: { jour }, 'aria-current': aujourdhui ? 'date' : undefined,
     title: ctx.t('cal.ouvrirJour', { jour: libelleJour(jour, ctx.langue) }), on: { click: () => ctx.allerVers('jour', jour) },
   }, contenu);
 }
 
 export function construireEntete(ctx, jours) {
   const cliquable = ctx.etat.vue === 'semaine';
-  return h('div', { class: 'cal-ligne cal-tete', role: 'row' },
+  return h('div', { class: 'cal-ligne cal-tete' },
     h('div', { class: 'cal-sem cal-coin' }, texteDuCoin(ctx, jours)),
     h('div', { class: 'cal-tetes', vars: { '--cal-n': jours.length } }, jours.map(jour => teteDuJour(ctx, jour, cliquable))));
 }

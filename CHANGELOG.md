@@ -13,6 +13,18 @@ Troisième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0003
 - **Feuille** : `.cal` devient un conteneur (`container: cal / inline-size`) : les cartes passent en onglets sous 900 px de large. `.cal-tete*`, `.cal-carte*`, `.cal-cartes*`, `.cal-onglet*`, `.cal-an-*`, `.cal-agenda-*`, `.cal-affiche` (et ses six motifs), les pictogrammes du lieu et de « Ajouter » en masques ; des jetons seulement.
 - **Essais** : sous Node, `test/calendrier-vues.test.mjs` (neuf, 10 essais : cartes, année, liste, sous les trois fuseaux), la navigation et le titre de l'année et de la liste, `categorie` et `lieu` ; dans le navigateur, `navigateur/scenarios-calendrier-vues.mjs` (12 essais : l'en-tête et son coin, les cartes et leur glisser, les onglets du cadre étroit, l'Année et ses dépôts, la Liste groupée et sa suite, la lecture seule), et les contrastes des trois nouvelles vues en clair et en sombre (`scenarios-calendrier-rendu.mjs`). Les essais qui lisaient l'ancien contrat ont changé exprès : `VUES` à cinq, l'objet événement avec `categorie` et `lieu`, la première heure écrite, la bande « Journée », `etat()` avec `vues`.
 
+## Prochaine version, suite : la grille du calendrier sans faux tableau, les onglets des jours au clavier (demande de Calendar+, 01/12/2026)
+
+Quatrième correctif de Calendar+ (`docs/demandes-gfs/0004-*.patch` de son dépôt, à appliquer après le 0003). Rien ne change dans l'API ; relevé par l'audit gwaudit de Calendar+ (axe-core).
+
+- **Pour tous les hôtes, Tuesday compris** : le Mois, la Semaine et le Jour ne posent plus `role="row"` ni `role="columnheader"` hors d'un tableau (axe-core : `aria-required-parent`,
+  `aria-required-children`, et `aria-allowed-role` sur les boutons des jours). La grille n'est pas un tableau de cellules (une barre couvre plusieurs jours) ; chaque jour et chaque
+  événement reste un bouton qui dit sa date entière.
+- **Les onglets des jours** (cadre étroit, mode « Événements ») suivent le motif des onglets de l'ARIA : seul l'onglet courant est sur le chemin de Tab ; ←, →, Début et Fin changent
+  de jour, et le focus suit. La touche est prise (`preventDefault`) : un hôte qui écoute les flèches pour changer de période ignore un `keydown` déjà pris (`event.defaultPrevented`).
+- **Noyau** : `ongletVoisin(jours, courant, touche)` (`noyau/cartes.js`).
+- **Essais** : 1 sous Node ; 2 dans Chromium (aucun rôle de tableau hors d'un tableau dans les six vues ; les onglets au clavier). Ils échouent sur le 0003 seul.
+
 ## 0.34.0 : la grille des heures v4 et les réglages d'affichage du calendrier (demande de Calendar+, 01/12/2026)
 
 Deuxième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0002-*.patch` de son dépôt, à appliquer après le 0001). Les réglages sont des options : sans elles, la grille garde ses 24 heures, ses heures « 09:30 », ses sept jours et ses numéros de semaine.

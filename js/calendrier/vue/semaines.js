@@ -78,12 +78,14 @@ export function construireZone(ctx, ligne, evenements, maxPistes, { numeros = tr
   return zone;
 }
 
+// Aucun rôle de tableau (row, columnheader) : la grille n'est pas un tableau de cellules (une barre couvre plusieurs jours), et des rôles de ligne hors d'un tableau sont une faute
+// que les lecteurs d'écran lisent mal (axe-core, aria-required-parent). Chaque jour et chaque événement est un bouton qui dit sa date entière.
 export function construireGrille(ctx, lignes) {
   const maxPistes = ctx.capacite();
-  const entete = h('div', { class: 'cal-entete', role: 'row' }, h('div', { class: 'cal-sem' }), h('div', { class: 'cal-noms' }, lignes[0].map(({ jour }) => h('div', { class: 'cal-nom', role: 'columnheader' }, nomCourt(jour, ctx.langue)))));
+  const entete = h('div', { class: 'cal-entete' }, h('div', { class: 'cal-sem' }), h('div', { class: 'cal-noms' }, lignes[0].map(({ jour }) => h('div', { class: 'cal-nom' }, nomCourt(jour, ctx.langue)))));
   const corps = h('div', { class: `cal-corps cal-${ctx.etat.vue}` }, lignes.map(ligne => {
     const numero = semaineDeLaLigne(ligne.map(cellule => cellule.jour));
-    return h('div', { class: 'cal-ligne', role: 'row' },
+    return h('div', { class: 'cal-ligne' },
       h('div', { class: 'cal-sem', 'aria-label': ctx.t('cal.semaineAria', { n: numero }) }, ctx.t('cal.semaineNumero', { n: numero })),
       construireZone(ctx, ligne, ctx.modele.evenements, maxPistes));
   }));

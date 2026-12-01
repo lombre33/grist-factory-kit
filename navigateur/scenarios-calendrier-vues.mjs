@@ -121,6 +121,31 @@ const ESSAIS = [
     assert.deepEqual(await sansWeekEnds.locator('.cal-cartes-col:visible').evaluateAll(es => es.map(e => e.dataset.jour)), ['2026-11-02'], 'un samedi hors de la Semaine sans week-ends : le lundi');
     assert.deepEqual(page.erreurs, []);
   }],
+  ['les onglets au clavier (motif ARIA) : seul l\'onglet courant est sur le chemin de Tab ; → ← Début Fin changent de jour et le focus suit ; rien ne part à l\'hôte', async ({ ouvrir }) => {
+    const page = await ouvrir({ lignes: AGENDA, options: { ...CARTES, barre: false } });
+    const chemin = () => page.locator('.cal-onglet').evaluateAll(es => es.filter(e => e.tabIndex === 0).map(e => e.dataset.jour));
+    assert.deepEqual(await chemin(), ['2026-11-03']);
+    await page.locator('.cal-onglet[aria-selected="true"]').focus();
+    await page.evaluate(() => { window.touchesHote = []; document.addEventListener('keydown', e => { if (!e.defaultPrevented) window.touchesHote.push(e.key); }); });
+    const focus = () => page.evaluate(() => document.activeElement?.matches('.cal-onglet[aria-selected="true"]') ? document.activeElement.dataset.jour : null);
+    for (const [touche, jour] of [['ArrowRight', '2026-11-04'], ['ArrowLeft', '2026-11-03'], ['End', '2026-11-08'], ['ArrowRight', '2026-11-02'], ['Home', '2026-11-02']]) {
+      await page.keyboard.press(touche);
+      assert.equal(await focus(), jour, `${touche} : le focus sur l'onglet choisi`);
+      assert.deepEqual(await chemin(), [jour]);
+      assert.deepEqual(await page.locator('.cal-cartes-col:visible').evaluateAll(es => es.map(e => e.dataset.jour)), [jour]);
+    }
+    assert.deepEqual(await page.evaluate(() => window.touchesHote), [], 'les flèches prises par les onglets ne déplacent pas aussi la période de l\'hôte (defaultPrevented)');
+    assert.equal((await porte(page, 'etat')).vue, 'semaine');
+    assert.deepEqual(page.erreurs, []);
+  }],
+  ['aucun rôle de tableau hors d\'un tableau (row, columnheader, rowheader, cell, gridcell) : Mois, Semaine, Jour, cartes, Année, Liste', async ({ ouvrir }) => {
+    const fautes = page => page.evaluate(() => [...document.querySelectorAll('[role="row"],[role="columnheader"],[role="rowheader"],[role="cell"],[role="gridcell"]')]
+      .filter(e => !e.closest('[role="grid"],[role="table"],[role="treegrid"],table')).map(e => `${e.tagName.toLowerCase()}.${e.className} [${e.getAttribute('role')}]`));
+    for (const options of [{ vue: 'mois' }, { vue: 'semaine' }, { vue: 'jour' }, CARTES, { vue: 'annee' }, { vue: 'liste' }]) {
+      const page = await ouvrir({ ...LARGE, lignes: AGENDA, options });
+      assert.deepEqual(await fautes(page), [], JSON.stringify(options));
+    }
+  }],
   ['l\'Année : douze mois, le nombre de chacun, les jours teintés, aujourd\'hui cerclé, le mois en cours encadré ; l\'en-tête d\'un mois l\'ouvre en vue Mois', async ({ ouvrir }) => {
     const page = await ouvrir({ ...LARGE, lignes: AGENDA, options: { vue: 'annee', barre: false } });
     assert.equal((await porte(page, 'etat')).titre, '2026');

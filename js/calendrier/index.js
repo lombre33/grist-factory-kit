@@ -89,7 +89,10 @@ function creerDeplacements({ rappels, glisse, lectureSeule, lire, surcharger, re
 // Un événement qui a le clavier (une barre, un bloc, une puce) le garde quand le calendrier se redessine : après un geste au clavier (étirer), ou quand l'hôte redonne ses lignes.
 function selecteurDuFocus(element) {
   const actif = element.ownerDocument.activeElement;
-  if (!actif || !element.contains(actif) || !actif.dataset.id || typeof CSS === 'undefined') return null;
+  if (!actif || !element.contains(actif) || typeof CSS === 'undefined') return null;
+  // Un onglet des jours (cadre étroit) : le focus passe à l'onglet du jour que la flèche ou le clic vient de choisir.
+  if (actif.getAttribute('role') === 'tab') return '.cal-onglet[aria-selected="true"]';
+  if (!actif.dataset.id) return null;
   return `.${actif.classList[0]}[data-id="${CSS.escape(actif.dataset.id)}"]`;
 }
 

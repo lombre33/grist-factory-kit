@@ -32,3 +32,16 @@ export function colonnesDeCartes(evenements, jours) {
   const remplie = colonnes.some(colonne => colonne.cartes.length);
   return colonnes.map(colonne => ({ ...colonne, mince: jours.length > 1 && !colonne.cartes.length && (estWeekEnd(colonne.jour) || remplie) }));
 }
+
+// Les onglets des jours au clavier (motif des onglets de l'ARIA) : → et ← passent au jour voisin (du dernier au premier et inversement), Début et Fin au premier et au dernier.
+// Rend le jour choisi, ou null pour une autre touche (elle garde son effet ordinaire).
+const PAS_DES_FLECHES = { ArrowRight: 1, ArrowLeft: -1 };
+export function ongletVoisin(jours, courant, touche) {
+  if (!jours.length) return null;
+  if (touche === 'Home') return jours[0];
+  if (touche === 'End') return jours.at(-1);
+  const pas = PAS_DES_FLECHES[touche];
+  if (!pas) return null;
+  const rang = Math.max(0, jours.indexOf(courant));
+  return jours[(rang + pas + jours.length) % jours.length];
+}

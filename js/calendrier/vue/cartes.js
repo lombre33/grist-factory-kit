@@ -2,7 +2,7 @@
 // (bleu en semaine, gris le week-end, « Aujourd'hui ») et l'ouvre en vue Jour ; chaque carte dit l'heure, la catégorie, le titre et le lieu, s'ouvre au clic et se glisse sur un autre jour ;
 // « Ajouter » crée ce jour-là. Un jour vide se réduit à une colonne mince. Dans un cadre étroit, la feuille montre les jours en onglets et la seule colonne du jour courant.
 import { h } from '../lien-kit.js';
-import { colonnesDeCartes, heureDeLaCarte } from '../noyau/cartes.js';
+import { colonnesDeCartes, heureDeLaCarte, ongletVoisin } from '../noyau/cartes.js';
 import { estWeekEnd } from '../noyau/dates.js';
 import { jourMoisCourt, libelleJour, nomCourt, nomLong, numeroDuJour } from '../noyau/format.js';
 import { accepterLeDepot, rendreGlissable } from './glisser.js';
@@ -80,10 +80,18 @@ function construireColonne(ctx, { jour, cartes, mince }, { cliquable, courant })
 }
 
 // Les onglets des jours, pour un cadre étroit (la feuille ne les montre que là) : le jour court, son numéro et le nombre de ses événements ; un clic en fait le jour courant.
+// Au clavier, le motif des onglets de l'ARIA : seul l'onglet courant est sur le chemin de Tab, les flèches, Début et Fin choisissent un autre jour (le focus le suit, index.js).
 function construireOnglets(ctx, colonnes, courant) {
-  return h('div', { class: 'cal-cartes-onglets', role: 'tablist' }, colonnes.map(({ jour, cartes }) => h('button', {
-    type: 'button', class: 'cal-onglet', role: 'tab', dataset: { jour }, 'aria-selected': String(jour === courant), title: libelleJour(jour, ctx.langue),
-    on: { click: () => ctx.aller(jour) },
+  const jours = colonnes.map(colonne => colonne.jour);
+  const touche = evenement => {
+    const jour = ongletVoisin(jours, courant, evenement.key);
+    if (!jour || evenement.altKey || evenement.ctrlKey || evenement.metaKey || evenement.shiftKey) return;
+    evenement.preventDefault();
+    ctx.aller(jour);
+  };
+  return h('div', { class: 'cal-cartes-onglets', role: 'tablist', on: { keydown: touche } }, colonnes.map(({ jour, cartes }) => h('button', {
+    type: 'button', class: 'cal-onglet', role: 'tab', dataset: { jour }, 'aria-selected': String(jour === courant), tabindex: jour === courant ? '0' : '-1',
+    title: libelleJour(jour, ctx.langue), on: { click: () => ctx.aller(jour) },
   }, h('span', { class: 'cal-onglet-nom' }, nomCourt(jour, ctx.langue)), h('b', {}, numeroDuJour(jour)), cartes.length ? h('span', { class: 'cal-onglet-compte' }, String(cartes.length)) : null)));
 }
 
