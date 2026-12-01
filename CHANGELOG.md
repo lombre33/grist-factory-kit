@@ -25,7 +25,7 @@ Quatrième correctif de Calendar+ (`docs/demandes-gfs/0004-*.patch` de son dép�
 - **Noyau** : `ongletVoisin(jours, courant, touche)` (`noyau/cartes.js`).
 - **Essais** : 1 sous Node ; 2 dans Chromium (aucun rôle de tableau hors d'un tableau dans les six vues ; les onglets au clavier). Ils échouent sur le 0003 seul.
 
-## Prochaine version, suite : le titre des fenêtres au niveau 2 (demande de Calendar+, 01/12/2026)
+## 0.37.0 : le titre des fenêtres au niveau 2 (demande de Calendar+, 01/12/2026)
 
 Cinquième correctif de Calendar+ (`docs/demandes-gfs/0005-*.patch` de son dépôt, après le 0004). **Touche toutes les apps** : à GFS de juger.
 
