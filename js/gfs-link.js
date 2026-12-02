@@ -19,6 +19,7 @@
 //   GfsLink.native(id)                           // { version, src, integrite, forme } : la copie figée que GFS sert pour une bibliothèque native de l'app (choix de la personne), ou null : le CDN de l'app (5.2 point 12)
 //   GfsLink.choose({ types, apps?, titre? })     // la personne désigne un fichier d'une autre app dans l'explorateur de GFS : { app, id, nom, type }, ou null si elle annule (5.4, point 2)
 //   GfsLink.choosePerson({ titre? })             // la personne désigne une personne de l'annuaire du document, dans une fenêtre de GFS : { nom, email, titre, telephone, annuaire } (des textes), ou null si elle annule (5.4, point 16) ; l'app doit déclarer `actions.personnes.choisir`
+//   GfsLink.directories()                        // les annuaires du document que l'app peut viser par une colonne Référence : [{ nom, table, colonneNom }] (5.4, point 17) ; `choosePerson` rend alors aussi { table, ligne }, ou null et null
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
@@ -50,13 +51,13 @@ import { once } from './once.js';
 import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
-import { normalizePerson, normalizeRole } from './person-message.js';
+import { normalizeChosenPerson, normalizeDirectories, normalizePerson, normalizeRole } from './person-message.js';
+import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
 
 once('gfs-link', import.meta.url);
 
 const CONTRACT = 0;                              // le contrat que parle l'app, celui de son manifeste (contrats 5.1, point 1)
 const CONTEXT_TIMEOUT_MS = 5000;                 // 5.1, point 4 : l'app attend `contexte` 5 secondes au plus
-const ID = /^[a-z][a-z0-9_-]{0,63}$/;            // un identifiant d'extension ou de bibliothèque
 const STORAGE_KEY = /^[A-Za-z0-9_.:-]{1,64}$/;   // 5.3, point 2 : la forme d'une clé, la même seule et dans GFS
 const EDGES = ['gauche', 'haut', 'droite', 'bas'];
 // Les champs du contexte qui ne changent pas tant que le cadre vit ; la langue, la barre, l'identité, l'ambiance, les correcteurs, les extensions, l'ouverture et le stockage ont chacun leur lecture.
@@ -133,32 +134,6 @@ function normalizeKey(raw) {
 function normalizeChoice(raw) {
   const key = normalizeKey(raw);
   return key ? { app: key.app, id: key.id, nom: text(raw.nom), type: key.type } : null;
-}
-
-// `extensions` et `bibliotheques` (5.2, point 4) : des identifiants, et pour chaque bibliothèque { src, integrite, forme } (`forme` manque chez un GFS d'avant le 16/10 : un script classique).
-function normalizeExtensions(raw) {
-  return (Array.isArray(raw) ? raw : []).filter(id => typeof id === 'string' && ID.test(id));
-}
-function normalizeLibraries(raw) {
-  const found = new Map();
-  for (const [id, lib] of Object.entries(isObject(raw) ? raw : {})) {
-    if (ID.test(id) && isObject(lib) && typeof lib.src === 'string' && typeof lib.integrite === 'string') found.set(id, { src: lib.src, integrite: lib.integrite, forme: lib.forme === 'module' ? 'module' : 'script' });
-  }
-  return found;
-}
-
-// `secours` (5.2, point 14) : pour chaque bibliothèque que l'app charge par un CDN (celui de ses extensions, celui de son propre code), la copie de GFS, { version, src, integrite, forme } ; une
-// bibliothèque déjà servie par la copie n'y est pas. Même forme que `natives` : la lecture en est partagée.
-// `natives` (5.2, point 12) : pour chaque bibliothèque native de l'app que la personne a mise en copie figée, { version, src, integrite, forme } ; les autres n'y sont pas (le CDN de l'app vaut).
-// L'app compare `version` à celle de sa liste avant d'en prendre l'adresse : une copie d'une autre version ne vaut pas la sienne.
-function normalizeNatives(raw) {
-  const found = new Map();
-  for (const [id, lib] of Object.entries(isObject(raw) ? raw : {})) {
-    if (ID.test(id) && isObject(lib) && ['version', 'src', 'integrite'].every(key => typeof lib[key] === 'string' && lib[key])) {
-      found.set(id, { version: lib.version, src: lib.src, integrite: lib.integrite, forme: lib.forme === 'module' ? 'module' : 'script' });
-    }
-  }
-  return found;
 }
 
 // Chaque abonné reçoit sa propre copie de la valeur ; un abonné qui échoue n'empêche pas les suivants.
@@ -448,13 +423,20 @@ function choose(link, request) {
 }
 
 // Fait désigner à la personne une personne de l'annuaire du document, dans une fenêtre de GFS par-dessus l'app (5.4, point 16). `titre` : le texte que GFS y montre, déjà traduit (120 signes au plus, sur une
-// ligne : GFS en vérifie les limites). Rend { nom, email, titre, telephone, annuaire }, ou null quand la personne annule (ou n'a aucun annuaire à lire : GFS le lui dit). L'app doit déclarer
+// ligne : GFS en vérifie les limites). Rend { nom, email, titre, telephone, annuaire, table, ligne }, ou null quand la personne annule (ou n'a aucun annuaire à lire : GFS le lui dit) ; `table` et `ligne` (5.4, point 17) : où la personne s'écrit dans le document, `null` sans la déclaration `actions.personnes.reference`. L'app doit déclarer
 // `actions.personnes.choisir` (sinon `GFS_REFUSE`) ; un second choix pendant le premier est refusé, le même (deux clics) rend la même promesse.
 function choosePerson(link, request) {
   if (!link.hosted) return Promise.reject(new Error('GFS absent'));
   const args = request && typeof request.titre === 'string' ? { titre: request.titre } : {};
-  return shared(link, `choisirPersonne:${JSON.stringify(args)}`, () => call(link, 'choisirPersonne', args).then(normalizePerson), 'choisirPersonne:',
+  return shared(link, `choisirPersonne:${JSON.stringify(args)}`, () => call(link, 'choisirPersonne', args).then(normalizeChosenPerson), 'choisirPersonne:',
     'Un choix de personne est déjà en cours');
+}
+
+// Les annuaires du document que l'app peut viser par une colonne Référence (5.4, point 17) : [{ nom, table, colonneNom }]. L'app doit déclarer `actions.personnes.reference` (sinon `GFS_REFUSE` ; un GFS d'avant
+// rejette `GFS_INCONNU` : l'app garde alors son nom en texte). Seuls les annuaires principaux que la personne et l'app lisent ; la même demande en même temps rend la même promesse.
+function directories(link) {
+  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
+  return shared(link, 'annuaires:', () => call(link, 'annuaires', {}).then(normalizeDirectories));
 }
 
 // Demande à GFS d'ouvrir le fichier que désigne la clé { app, id, type } (5.4, point 7). Rend `true` quand l'app l'a ouvert, `false` quand la personne a annulé dans l'app. Si l'app visée n'est pas
@@ -572,6 +554,7 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     install: extension => install(link, extension),
     choose: request => choose(link, request),
     choosePerson: request => choosePerson(link, request),
+    directories: () => directories(link),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     attach: request => attach(link, request),

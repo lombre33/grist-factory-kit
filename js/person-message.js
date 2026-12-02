@@ -14,6 +14,22 @@ export function normalizePerson(raw) {
   const person = { nom: text(raw.nom).trim(), email: text(raw.email).trim(), titre: text(raw.titre).trim(), telephone: text(raw.telephone).trim(), annuaire: text(raw.annuaire).trim() };
   return person.nom || person.email ? person : null;
 }
+// La personne que rend `choosePerson` (5.4, points 16 et 17) : la même, plus `table` (le nom de la table du document où l'annuaire la range) et `ligne` (son numéro de ligne, un entier positif), que GFS dit à une app qui
+// déclare `actions.personnes.reference` quand la personne vient d'un annuaire principal que l'app lit. `table` et `ligne` valent `null` sinon (GFS d'avant, app sans la déclaration, copie d'un sous-annuaire) : l'app s'en
+// sert pour poser une Référence vers l'annuaire, jamais pour deviner une ligne.
+export function normalizeChosenPerson(raw) {
+  const person = normalizePerson(raw);
+  if (!person) return null;
+  const table = text(raw.table).trim();
+  const known = table !== '' && Number.isInteger(raw.ligne) && raw.ligne > 0;
+  return { ...person, table: known ? table : null, ligne: known ? raw.ligne : null };
+}
+// Les annuaires du document que GFS dit à l'app (5.4, point 17) : [{ nom, table, colonneNom }]. `table` : le nom de la table, qu'une colonne Référence vise ; `colonneNom` : la colonne qui porte le nom de la
+// personne quand c'est une colonne simple de cette table (celle de la colonne d'aide `$colonne.colonne`), `null` sinon. Une entrée sans table n'est pas gardée ; ce qui n'est pas une liste vaut [].
+export function normalizeDirectories(raw) {
+  return (Array.isArray(raw) ? raw : []).filter(entry => isObject(entry) && text(entry.table).trim() !== '').map(entry => ({ nom: text(entry.nom).trim(), table: text(entry.table).trim(),
+    colonneNom: text(entry.colonneNom).trim() || null }));
+}
 // `role` du contexte (5.2, point 8) : { proprietaire, responsableDe }. `proprietaire` vaut true ou false quand GFS l'a prouvé, null sinon (GFS d'avant, preuve en cours, pas de réponse) ; `responsableDe` :
 // les clés d'espace (des textes). L'app s'en sert pour griser, jamais pour décider.
 export function normalizeRole(raw) {

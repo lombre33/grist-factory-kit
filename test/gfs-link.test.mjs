@@ -497,7 +497,8 @@ test('choosePerson : le titre part tel qu\'il est écrit, la réponse est une pe
   assert.equal(fake.calls('choisirPersonne').length, 1);
   assert.deepEqual(fake.calls('choisirPersonne')[0].args, { titre: 'Taguer une personne' });
   fake.replyTo('choisirPersonne', { nom: ' Anne Martin ', email: 'anne@exemple.org', titre: 'Cheffe de service', telephone: 7, annuaire: 'Siège', ligne: 12, inconnu: 'pas gardé' });
-  assert.deepEqual(await chosen, { nom: 'Anne Martin', email: 'anne@exemple.org', titre: 'Cheffe de service', telephone: '', annuaire: 'Siège' }, 'des textes seulement, rien d\'autre de la fiche');
+  assert.deepEqual(await chosen, { nom: 'Anne Martin', email: 'anne@exemple.org', titre: 'Cheffe de service', telephone: '', annuaire: 'Siège', table: null, ligne: null },
+    'des textes seulement, rien d\'autre de la fiche ; une `ligne` sans `table` ne vaut rien (5.4, point 17)');
   const cancelled = link.choosePerson();
   assert.deepEqual(fake.calls('choisirPersonne')[1].args, {}, 'sans titre, rien de plus ne part');
   fake.replyTo('choisirPersonne', null);
@@ -524,6 +525,52 @@ test('choosePerson : un seul choix à la fois (le même rend la même promesse),
   const alone = createGfsLink({ host: seule.host });
   await alone.ready;
   await assert.rejects(alone.choosePerson({ titre: 'A' }), /GFS absent/);
+  assert.equal(seule.sent.length, 0);
+});
+
+test('choosePerson (5.4, point 17) : `table` et `ligne` ne passent que ensemble, une ligne entière positive et une table non vide ; sinon null et null', async () => {
+  const { fake, link } = await hosted();
+  const ask = async reply => {
+    const chosen = link.choosePerson();
+    fake.replyTo('choisirPersonne', { nom: 'Anne', email: 'anne@exemple.org', ...reply });
+    const { table, ligne } = await chosen;
+    return [table, ligne];
+  };
+  assert.deepEqual(await ask({ table: ' Personnes ', ligne: 12 }), ['Personnes', 12]);
+  assert.deepEqual(await ask({ table: 'Personnes' }), [null, null], 'sans ligne');
+  assert.deepEqual(await ask({ ligne: 12 }), [null, null], 'sans table');
+  assert.deepEqual(await ask({ table: '', ligne: 12 }), [null, null]);
+  assert.deepEqual(await ask({ table: 'Personnes', ligne: 0 }), [null, null]);
+  assert.deepEqual(await ask({ table: 'Personnes', ligne: 1.5 }), [null, null]);
+  assert.deepEqual(await ask({ table: 'Personnes', ligne: '12' }), [null, null], 'un texte n\'est pas un numéro de ligne');
+  assert.deepEqual(await ask({ table: 7, ligne: 12 }), [null, null]);
+  assert.deepEqual(await ask({ table: null, ligne: null }), [null, null], 'ce que GFS dit quand il n\'y a pas de ligne (copie d\'un sous-annuaire)');
+});
+
+test('directories (5.4, point 17) : l\'appel `annuaires` rend [{ nom, table, colonneNom }] ; les entrées sans table sont écartées ; la même demande rend la même promesse', async () => {
+  const { fake, link } = await hosted();
+  const asked = link.directories();
+  const same = link.directories();
+  assert.equal(fake.calls('annuaires').length, 1, 'deux demandes en même temps : un seul appel');
+  assert.deepEqual(fake.calls('annuaires')[0].args, {});
+  fake.replyTo('annuaires', [{ nom: ' Annuaire ', table: 'Personnes', colonneNom: 'Nom', inconnu: 1 }, { nom: 'Équipe', table: 'Equipe', colonneNom: null }, { nom: 'Sans table' }, null, 'x',
+    { nom: 'Colonne vide', table: 'Lieux', colonneNom: ' ' }]);
+  const expected = [{ nom: 'Annuaire', table: 'Personnes', colonneNom: 'Nom' }, { nom: 'Équipe', table: 'Equipe', colonneNom: null }, { nom: 'Colonne vide', table: 'Lieux', colonneNom: null }];
+  assert.deepEqual(await asked, expected);
+  assert.deepEqual(await same, expected);
+  const none = link.directories();
+  fake.replyTo('annuaires', 'pas une liste');
+  assert.deepEqual(await none, [], 'une réponse qui n\'est pas une liste vaut aucun annuaire');
+  const refused = link.directories();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('annuaires')[2].id, code: 'GFS_REFUSE', message: 'annuaires : l\'app ne déclare pas actions.personnes.reference.' });
+  await assert.rejects(refused, error => error.code === 'GFS_REFUSE' && /actions\.personnes\.reference/.test(error.message));
+  const old = link.directories();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('annuaires')[3].id, code: 'GFS_INCONNU', message: 'L\'appel « annuaires » est inconnu de GFS.' });
+  await assert.rejects(old, error => error.code === 'GFS_INCONNU', 'un GFS d\'avant : l\'app le sait par le rejet');
+  const seule = gfs({ search: '?language=fr' });
+  const alone = createGfsLink({ host: seule.host });
+  await alone.ready;
+  await assert.rejects(alone.directories(), /GFS absent/);
   assert.equal(seule.sent.length, 0);
 });
 

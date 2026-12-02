@@ -34,6 +34,19 @@ Cinquième correctif de Calendar+ (`docs/demandes-gfs/0005-*.patch` de son dép�
   `.pp-modal-header h3` (ou `h3` dans une fenêtre) passe à `h2`.**
 - **Essais** : 1 vérification de plus dans Chromium (la fenêtre libre : un `h2` à 14,5 px en gras) ; les scénarios des saisies, de la couleur et des noms cherchent `h2`.
 
+## 0.38.0 : une personne de l'annuaire en Référence, les annuaires du document (demande de Calendar+, avenant « Personne », réponse de GFS du 02/12/2026)
+
+Aucun changement pour une app qui n'appelle ni `directories()` ni ne lit `table` et `ligne`. Contrats de GFS 5.4, point 17.
+
+- **`GfsLink.directories()`** : les annuaires du document que l'app peut viser par une colonne Référence, `[{ nom, table, colonneNom }]` : le nom de la table, et la colonne qui porte le nom de la
+  personne quand c'est une colonne simple (celle de la colonne d'aide `$colonne.colonne`), `null` sinon. L'app doit déclarer `actions.personnes.reference` (`GFS_REFUSE` sinon ; `GFS_INCONNU` chez un GFS d'avant :
+  l'app garde alors son nom en texte). Ni les sous-annuaires (des copies : aucune table du document ne les porte), ni une table que la personne ou l'app ne lit pas.
+- **`GfsLink.choosePerson()`** rend aussi `table` et `ligne` : où la personne s'écrit dans le document (le nom de la table et le numéro de sa ligne, un entier positif), ou `null` et `null` (app sans la
+  déclaration, GFS d'avant, copie d'un sous-annuaire). Ils ne passent que ensemble. `normalizePerson` (l'ouverture « Insérer dans… ») ne change pas.
+- **Sans effet pour les apps** : les normalisateurs des extensions et des bibliothèques de GFS (`normalizeExtensions`, `normalizeLibraries`, `normalizeNatives`) sortent de `js/gfs-link.js` dans
+  `js/libraries-message.js` (même code, mêmes essais) pour laisser sa place au fichier, qui touchait les 600 lignes.
+- **Essais** : 2 de plus dans `gfs-link` (la ligne et la table qui ne passent qu'ensemble ; l'appel `annuaires`, ses refus et sa forme).
+
 ## 0.34.0 : la grille des heures v4 et les réglages d'affichage du calendrier (demande de Calendar+, 01/12/2026)
 
 Deuxième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0002-*.patch` de son dépôt, à appliquer après le 0001). Les réglages sont des options : sans elles, la grille garde ses 24 heures, ses heures « 09:30 », ses sept jours et ses numéros de semaine.
