@@ -7,7 +7,7 @@
 // section 3). `categorie` et `lieu` (des textes, facultatifs) s'écrivent sur les cartes et dans la Liste.
 //   onOuvrir(id, { ancre }) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient) · onAjouter({ debut, titre }) -> promesse
 //   onCreer({ debut, fin, ancre }) -> promesse (options.saisie : 'hote') · onEtat({ vue, jourCourant, titre, debut, fin, sansDate, plateau, vues })
-// options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour' | 'annee' | 'liste'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes,
+// options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour' | 'annee' | 'liste' | 'gantt'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes,
 //   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer), plageHoraire ({ debut: 8, fin: 20 }), weekEnds (false : la
 //   Semaine du lundi au vendredi), formatHeure ('lisible' : « 9 h 30 »), numerosSemaine (false), heureDansLeMois (false), modeSemaine ('evenements' : les vues Semaine et Jour en
 //   cartes, une colonne par jour), fuseau (un texte court, « UTC+1 », dans le coin de l'en-tête des jours). `etat().vues` dit les vues que ce module dessine.
@@ -23,6 +23,7 @@ import { PAR_PAGE } from './noyau/liste.js';
 import { construireAnnee } from './vue/annee.js';
 import { construireBarre } from './vue/barre.js';
 import { construireCartes } from './vue/cartes.js';
+import { construireGantt } from './vue/gantt.js';
 import { construireListe } from './vue/liste.js';
 import { HEURE_AU_DEFILEMENT, placerMaintenant } from './vue/horaire.js';
 import { construirePlateau } from './vue/plateau.js';
@@ -101,6 +102,7 @@ function construirePrincipal(ctx) {
   const { vue, jour } = ctx.etat;
   if (vue === 'annee') return construireAnnee(ctx);
   if (vue === 'liste') return construireListe(ctx);
+  if (vue === 'gantt') return construireGantt(ctx);
   const lignes = lignesDeLaVue(vue, jour, ctx.premierJour(), AVEC_LES_WEEK_ENDS(ctx.options));
   if (vue === 'mois') return construireGrille(ctx, lignes);
   if (ctx.options.modeSemaine === 'evenements') return construireCartes(ctx, lignes[0].map(cellule => cellule.jour));
@@ -108,7 +110,7 @@ function construirePrincipal(ctx) {
 }
 
 // Ce qui défile dans les cartes, l'Année et la Liste garde sa place quand le calendrier se redessine sur la même vue, au même jour (l'hôte redonne ses lignes, « Afficher la suite »).
-const DEFILANTS = '.cal-cartes, .cal-annee, .cal-agenda-corps';
+const DEFILANTS = '.cal-cartes, .cal-annee, .cal-agenda-corps, .cal-gantt';
 function retenirDefilement(element, memeVue) {
   const defilant = memeVue ? element.querySelector(DEFILANTS) : null;
   const place = defilant ? { haut: defilant.scrollTop, gauche: defilant.scrollLeft } : null;

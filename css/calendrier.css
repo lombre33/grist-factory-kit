@@ -280,3 +280,34 @@ button.cal-agenda-date:hover { background: var(--surface); }
   .cal-affiche { width: 96px; }
   .cal-affiche-heure { font-size: 16px; line-height: 18px; }
 }
+
+/* La vue Gantt (idée du porteur de Calendrier+ du 02/12/2026) : le titre de chaque événement à gauche (collé au bord en défilant), les jours du mois en colonnes, une barre par
+   événement ; les week-ends en gris, aujourd'hui en bleu clair ; groupés par catégorie. Elle défile dans les deux sens sous 22 px par jour. Aucun z-index : l'en-tête vient après le
+   corps dans la page (il se dessine par-dessus en défilant), les titres collés sont les seuls éléments placés d'une ligne. */
+.cal-gantt { --cal-gantt-nom: 180px; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; flex: 1 1 auto; min-height: 0; overflow: auto; font-size: 12px; }
+.cal-gantt-entete { grid-row: 1; position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); }
+.cal-gantt-corps { grid-row: 2; }
+.cal-gantt-vide { grid-row: 3; margin: 24px 16px; color: var(--text-muted); text-align: center; }
+.cal-gantt-entete, .cal-gantt-ligne { display: grid; grid-template-columns: var(--cal-gantt-nom) minmax(calc(var(--cal-n) * 22px), 1fr); }
+.cal-gantt-coin, .cal-gantt-nom { position: sticky; left: 0; box-sizing: border-box; padding: 0 10px; background: var(--surface); border-right: 1px solid var(--border); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cal-gantt-coin { display: flex; align-items: flex-end; padding-bottom: 4px; color: var(--text-muted); font-weight: 600; }
+.cal-gantt-jours { display: grid; grid-template-columns: repeat(var(--cal-n), minmax(0, 1fr)); }
+.cal-gantt-jour { display: flex; flex-direction: column; align-items: center; padding: 3px 0; line-height: 14px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.cal-gantt-initiale { font-size: 10px; }
+.cal-gantt-numero { font-weight: 600; color: var(--text); }
+.cal-gantt-we { background: var(--surface-sunken); }
+.cal-gantt-aujourdhui { background: var(--accent-soft); }
+.cal-gantt-jour.cal-gantt-aujourdhui .cal-gantt-numero { color: var(--accent-ink); }
+.cal-gantt-groupe { position: sticky; left: 0; display: flex; gap: 8px; align-items: baseline; width: max-content; padding: 8px 10px 4px; font-weight: 700; color: var(--text); }
+.cal-gantt-compte { font-weight: 500; color: var(--text-muted); }
+.cal-gantt-ligne { min-height: 26px; border-bottom: 1px solid var(--border); }
+.cal-gantt-nom { display: flex; align-items: center; color: var(--text); }
+.cal-gantt-piste { display: grid; grid-template-columns: repeat(var(--cal-n), minmax(0, 1fr)); }
+.cal-gantt-case { grid-row: 1; grid-column: var(--cal-col); }
+.cal-gantt-case + .cal-gantt-case { border-left: 1px solid var(--border); }
+.cal-gantt-barre { grid-row: 1; grid-column: var(--cal-col) / span var(--cal-span); align-self: center; margin: 3px 2px; padding: 1px 6px; min-width: 0; min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  font-weight: 600; background: var(--cal-fond, var(--accent-soft)); color: var(--cal-texte, var(--accent-ink)); border-left: 3px solid var(--cal-texte, var(--accent)); border-radius: var(--radius-xs, 4px); cursor: grab; }
+.cal-gantt-barre:hover { filter: brightness(.96); }
+.cal-gantt-barre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cal-gantt-barre.cal-grise { cursor: default; }
+@container cal (max-width: 560px) { .cal-gantt { --cal-gantt-nom: 120px; } }

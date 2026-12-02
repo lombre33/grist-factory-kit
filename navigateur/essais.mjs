@@ -13,6 +13,7 @@ import { rendu } from './scenarios-calendrier-rendu.mjs';
 import { hote } from './scenarios-calendrier-hote.mjs';
 import { grille } from './scenarios-calendrier-grille.mjs';
 import { vues } from './scenarios-calendrier-vues.mjs';
+import { gantt } from './scenarios-calendrier-gantt.mjs';
 import { namesUpdate } from './scenarios-noms.mjs';
 
 const shots = process.env.KIT_CAPTURES || join(ROOT, 'navigateur', 'captures');
@@ -41,6 +42,7 @@ await run('calendrier : gestes', () => gestes(env));
 await run('calendrier : ce que l\'hôte prend en main', () => hote(env));
 await run('calendrier : la grille des heures v4', () => grille(env));
 await run('calendrier : en-tête des jours, cartes, Année et Liste (correctif 0003)', () => vues(env));
+await run('calendrier : la vue Gantt (correctif 0006)', () => gantt(env));
 for (const system of ['light', 'dark']) {
   for (const locale of ['fr-FR', 'en-US']) {
     await run(`saisies et confirmations (${system}, ${locale})`, () => dialogs(env, system, locale));

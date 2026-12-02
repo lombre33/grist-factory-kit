@@ -1,6 +1,6 @@
 # Grist Factory Kit
 
-Le kit commun des apps Grist Factory (Publipostage+, Form+, Automation+, Grist-BI…) : les jetons de la charte, le thème, la traduction français / anglais, les fenêtres, les saisies et confirmations, l'empilement des couches, le sélecteur de couleur, le lien avec GFS, le widget qui héberge les apps (les liens entre apps, les fichiers qu'il leur passe, les exports qu'il range), l'ambiance qu'il leur donne, et le calendrier (mois, semaine, jour, année, liste) qu'une app monte dans sa page. Des modules ES pour le navigateur et quatre feuilles de style, **aucune bibliothèque tierce**, aucune adresse externe.
+Le kit commun des apps Grist Factory (Publipostage+, Form+, Automation+, Grist-BI…) : les jetons de la charte, le thème, la traduction français / anglais, les fenêtres, les saisies et confirmations, l'empilement des couches, le sélecteur de couleur, le lien avec GFS, le widget qui héberge les apps (les liens entre apps, les fichiers qu'il leur passe, les exports qu'il range), l'ambiance qu'il leur donne, et le calendrier (mois, semaine, jour, année, liste, Gantt) qu'une app monte dans sa page. Des modules ES pour le navigateur et quatre feuilles de style, **aucune bibliothèque tierce**, aucune adresse externe.
 
 Une app ne copie pas le kit : elle le **référence**, en sous-module Git (`kit/`), à une étiquette. Un changement du kit est une nouvelle étiquette ; l'app avance sa référence quand elle le décide (Dependabot le propose). Version actuelle : **0.27.0** ([CHANGELOG](CHANGELOG.md)).
 
@@ -200,7 +200,7 @@ const correcteurs = createCorrecteurs({ link: monLien }).start();
 
 ## Le calendrier
 
-Un calendrier que Tuesday et Calendar+ montent chacun chez eux : un mois, une semaine, un jour, une année ou une liste, des événements qui s'étendent sur plusieurs jours ou ont une heure, le glisser-déposer pour changer le jour ou l'heure, un plateau « Sans date », une saisie rapide du titre. Écrit dans le dépôt de Calendar+ (`grist-widget-calendar-plus`), rangé ici par GFS : une app qui n'en veut pas ne le charge pas, et rien d'autre dans `js/` ne l'importe.
+Un calendrier que Tuesday et Calendar+ montent chacun chez eux : un mois, une semaine, un jour, une année, une liste ou un Gantt, des événements qui s'étendent sur plusieurs jours ou ont une heure, le glisser-déposer pour changer le jour ou l'heure, un plateau « Sans date », une saisie rapide du titre. Écrit dans le dépôt de Calendar+ (`grist-widget-calendar-plus`), rangé ici par GFS : une app qui n'en veut pas ne le charge pas, et rien d'autre dans `js/` ne l'importe.
 
 ```html
 <link rel="stylesheet" href="kit/css/tokens.css">

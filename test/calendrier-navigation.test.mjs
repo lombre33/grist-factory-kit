@@ -13,8 +13,8 @@ test('un jour demandé par l\'hôte est respecté', () => {
   assert.equal(jourInitial('2026-02-10', new Date(2026, 10, 3)), '2026-02-10');
 });
 
-test('vueValide : mois par défaut ; Année et Liste viennent avec le correctif 0003', () => {
-  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour', 'annee', 'liste']);
+test('vueValide : mois par défaut ; Année et Liste viennent avec le correctif 0003, le Gantt avec le 0006', () => {
+  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt']);
   for (const vue of VUES) assert.equal(vueValide(vue), vue);
   for (const faux of ['year', 'Annee', '', null, undefined, 3]) assert.equal(vueValide(faux), 'mois');
 });

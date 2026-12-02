@@ -53,6 +53,11 @@ export const TEXTES = {
   'cal.listeSuite': { fr: 'Afficher la suite ({n})', en: 'Show more ({n})' },
   'cal.listeVide': { fr: 'Rien à afficher', en: 'Nothing to show' },
   'cal.listeVideAide': { fr: 'Rien à partir de cette date.', en: 'Nothing from this date on.' },
+  // La vue Gantt (idée du porteur de Calendrier+ du 02/12/2026).
+  'cal.gantt': { fr: 'Gantt', en: 'Gantt' },
+  'cal.ganttEvenement': { fr: 'Événement', en: 'Event' },
+  'cal.ganttVide': { fr: 'Rien ce mois-ci.', en: 'Nothing this month.' },
+  'cal.ganttDecaler': { fr: 'glissez la barre, ou Alt + ← / → pour la décaler d\'un jour', en: 'drag the bar, or Alt + ← / → to shift it by a day' },
   'cal.ecartees': { fr: '{n|Une tâche écartée : date illisible ou fin avant le début|{n} tâches écartées : date illisible ou fin avant le début}', en: '{n|One task left out: unreadable date or end before start|{n} tasks left out: unreadable date or end before start}' },
 };
 

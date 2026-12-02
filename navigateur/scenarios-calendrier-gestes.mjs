@@ -20,7 +20,7 @@ export const LIGNES = [
   { id: 9, titre: 'Date cassée', debut: 'demain' },
 ];
 // Les vues que le module dessine (etat().vues, correctif 0003).
-export const VUES = ['mois', 'semaine', 'jour', 'annee', 'liste'];
+export const VUES = ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt'];
 export const HEURES = [
   { id: 20, titre: 'Point équipe', debut: '2026-11-03T09:30', fin: '2026-11-03T10:30' },
   { id: 21, titre: 'Atelier', debut: '2026-11-03T10:00', fin: '2026-11-03T12:00' },

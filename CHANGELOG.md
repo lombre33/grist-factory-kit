@@ -2,6 +2,17 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## Prochaine version : la vue Gantt du calendrier (demande de Calendar+, 02/12/2026)
+
+Sixième correctif de Calendar+ (`docs/demandes-gfs/0006-*.patch` de son dépôt, à appliquer sur la 0.37.0), d'après une idée de son porteur du 02/12. Tout est additif : un hôte qui ne demande pas `vue: 'gantt'` ne voit rien changer ; le numéro de version est à choisir par GFS.
+
+- **Options** : `vue: 'gantt'`. Les jours du mois en colonnes, une ligne par événement qui touche le mois (sa barre du début à la fin, coupée aux bords du mois), groupées par catégorie (« Sans catégorie » à la fin). Même période, même titre et même pas que le Mois. **`etat().vues`** porte `gantt` : un hôte qui lit `vues` le propose. La barre du module garde ses trois vues.
+- **Gestes** : une barre s'ouvre au clic ou à Entrée (`onOuvrir` avec son ancre), se glisse sur un autre jour (écart et durée gardés, par `onDeplacer` ; refusée, elle revient), se décale d'un jour avec Alt + ← / → (le même chemin) ; en lecture seule, ni glisser ni flèches. Le clavier reste sur la barre après un redessin.
+- **Accessibilité** : aucun rôle de tableau ; chaque barre est un bouton qui dit son titre et ses dates entières ; l'en-tête des jours est caché des lecteurs d'écran (les barres disent tout).
+- **Noyau** : `joursDuGantt`, `lignesDuGantt` (`noyau/gantt.js`, neuf) ; `VUES` à six (`noyau/navigation.js`). Vue : `vue/gantt.js` (neuve).
+- **Feuille** : `.cal-gantt*` ; les titres collés à gauche et l'en-tête collé en haut sans aucun z-index (l'en-tête vient après le corps dans la page) ; des jetons seulement ; 22 px par jour au moins, la vue défile dans les deux sens dans le panneau de 700 × 400.
+- **Essais** : sous Node, `test/calendrier-gantt.test.mjs` (neuf, 5 essais, sous les trois fuseaux) ; dans le navigateur, `navigateur/scenarios-calendrier-gantt.mjs` (6 essais : dessin et groupes, ouvrir, glisser, Alt + flèches, refus, lecture seule, 700 × 400, anglais). Les essais qui lisaient `VUES` à cinq ont changé exprès.
+
 ## 0.35.0 : les vues Année et Liste, le mode « Événements » et l'en-tête des jours v4 du calendrier (demande de Calendar+, 01/12/2026)
 
 Troisième correctif de Calendar+ pour la maquette v4.1 (`docs/demandes-gfs/0003-*.patch` de son dépôt, à appliquer sur la 0.34.0). Tout est additif pour l'API : un hôte qui ne demande ni `annee`, ni `liste`, ni `modeSemaine` garde ses trois vues ; le numéro de version est à choisir par GFS.

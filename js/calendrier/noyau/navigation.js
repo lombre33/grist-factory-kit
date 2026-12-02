@@ -1,8 +1,8 @@
 // Où est le calendrier : s'ouvrir sur aujourd'hui (et non sur la date du premier enregistrement, le défaut du calendrier officiel), avancer et reculer d'un mois, d'une semaine, d'un jour
-// ou d'une année. La Liste part du premier jour de la semaine du jour courant et avance d'une semaine.
+// ou d'une année. La Liste part du premier jour de la semaine du jour courant et avance d'une semaine. Le Gantt montre le mois, comme le Mois.
 import { ajouterJours, ajouterMois, aujourdhui, debutDeSemaine, dernierDuMois, estJour, grilleDuMois, joursDeSemaine, premierDuMois } from './dates.js';
 
-export const VUES = Object.freeze(['mois', 'semaine', 'jour', 'annee', 'liste']);
+export const VUES = Object.freeze(['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt']);
 
 export const vueValide = vue => (VUES.includes(vue) ? vue : 'mois');
 
