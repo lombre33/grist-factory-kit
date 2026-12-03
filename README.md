@@ -90,6 +90,31 @@ const joint = await GfsLink.attach({ table: 'Clients', colonne: 'Pdf', fichiers:
 - `opensInNewTab(href)` : un lien `mailto:` ou `tel:` suivi dans le cadre isolé de GFS le ferait mourir ; hébergée, l'app l'ouvre dans un nouvel onglet.
 - L'écoute passe par `addEventListener('message')` et ne lit que le cadre parent, jamais `window.onmessage =` (qui remplacerait celle du script d'API de Grist). `createGfsLink({ host, timeoutMs })` fait un lien de plus pour un essai.
 
+## Toujours enregistré
+
+La règle 16 du guide des apps (décision du porteur du 03/12, après un texte perdu dans un « Nouveau » jamais enregistré) : **dès que la personne fait quelque chose, c'est enregistré, sans qu'elle ait rien à faire, quitte à avoir des fichiers provisoires**. Rien de ce qu'elle fait ne reste dans la seule mémoire de la page : Grist recharge la page, ou la personne la quitte et y revient, et le cadre de l'app est détruit avec ce qu'il contenait. `js/autosave.js` est le moteur de cette règle : l'app dit ce qu'elle écrit, le moteur décide quand.
+
+```js
+import { Autosave, guardPage, provisionalName, UNTITLED } from './kit/js/autosave.js';
+
+const autosave = new Autosave({
+  exists: () => currentId !== null,                       // le fichier existe-t-il déjà dans le document ?
+  write: async () => {                                    // écrit l'état de l'app ; crée le fichier s'il n'existe pas ; rejette si Grist refuse
+    if (currentId === null) currentId = await createFile(provisionalName(namesInDocument(), I18n.t('monapp.untitled')));
+    await saveFile(currentId, currentContent());
+  },
+});
+autosave.onState(state => showStatus(state));             // 'saved' | 'dirty' | 'saving' | 'error' : « Enregistré à… » ne se dit que dans `saved`
+editor.addEventListener('input', () => autosave.touch()); // à CHAQUE geste de la personne
+guardPage(autosave);                                      // page cachée ou quittée : ça part tout de suite
+GfsLink.onClose(() => autosave.flush());                  // GFS remplace l'app : tout est écrit avant, ou « faux » et la personne reste
+```
+
+- **Le premier geste sur un fichier qui n'existe pas encore écrit tout de suite** (pas après un délai) : `write` crée le fichier sous un nom provisoire (`provisionalName` : « Sans titre », « Sans titre (2) »… ; `UNTITLED` donne le mot en français et en anglais) que la personne changera quand elle voudra. Une personne qui n'a rien fait ne laisse rien.
+- Ensuite, un instant après le dernier geste (`delay`, 800 ms) et au plus tard `maxWait` (2,5 s) après le premier geste non écrit : une frappe continue s'écrit quand même. Jamais deux écritures à la fois.
+- Une écriture refusée se réessaie (`retry`, 1 s, 3 s, 8 s) ; l'état dit `error` tant que rien n'est écrit, `flush()` rend alors faux et l'app ne laisse pas partir la personne sans le lui dire.
+- Le moteur n'appelle jamais Grist : les droits, les conflits et les tables sont ceux de `write`. Une app qui a déjà son propre moteur (Publipostage+, Automation+, Grist-BI) le garde : la règle porte sur ce qu'il fait, pas sur ce module.
+
 ## Le sélecteur de couleur
 
 Le menu de couleur et la fenêtre « Couleur personnalisée » de Publipostage+ (repris à `134d043`, avec la rangée « Couleurs du thème » de `35fc21a`), pour que toutes les apps aient les mêmes, et que GFS s'en serve pour la couleur libre de son thème. Le menu est du **contenu**, pas un panneau : l'app le pose dans son menu flottant (le fond, le liseré et l'ombre sont à elle) ; la fenêtre est celle du kit.
@@ -332,6 +357,7 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | `js/names-update/plan.js`, `run.js` | Le noyau sans fenêtre : ce que Sync+ garde, le lot rejoué sur le schéma, la preuve qu'il est passé ; `prepare` (qui peut, quoi) et `execute` (relire, envoyer un lot, vérifier). |
 | `js/names-update/window.js`, `strings.js` | La fenêtre bloquante (base du kit) et ses textes `kit.names.*` ; ajoutés aux textes du kit au chargement de la fenêtre. |
 | `outils/bibliotheques.mjs` | L'outil des bibliothèques d'une app (ci-dessus) ; `outils/bibliotheques/` : `app.mjs` (la liste, le catalogue, la politique), `carte.mjs` (la carte d'importation), `empreintes.mjs` (les empreintes du code), `miroir.mjs` (le miroir des essais), `copies.mjs` (la copie figée d'une fonction, rangée dans l'app), `primitives.mjs` (l'empreinte, un fichier de paquet, la comparaison au CDN, que l'outil de GFS reprend). Un outil de développement : aucune page ne le charge. |
+| `js/autosave.js` | `Autosave` (`touch`, `flush`, `onState`, `state`, `dirty`, `stop`), `guardPage`, `provisionalName`, `UNTITLED` : le moteur de la règle « toujours enregistré » (ci-dessus). N'appelle jamais Grist. |
 | `js/host.js` | `hostContract(search)` : le contrat de GFS dans l'adresse du cadre (`gfs=<n>`), ou null seule. |
 | `js/once.js` | Garde interne : un module du kit chargé par deux adresses est signalé dans la console. |
 

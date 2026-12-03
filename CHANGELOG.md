@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.42.0 : « toujours enregistré », le moteur de la règle 16 (décision du porteur, 03/12/2026)
+
+Un texte tapé dans un « Nouveau » jamais enregistré a été perdu (Publipostage+ n'écrit son fichier qu'au premier « Enregistrer » nommé ; la page a été reconstruite). Le porteur : « on est cloud : dès que la personne fait une action, on enregistre, toujours, quitte à avoir des fichiers temporaires ; ça doit être dans le kit pour toutes les apps ». Tout est additif : une app qui ne charge pas `js/autosave.js` ne voit rien changer.
+
+- **`Autosave`** (`js/autosave.js`, neuf) : `touch()` à chaque geste, `flush()` (vrai quand tout est écrit : la réponse de l'app à `GfsLink.onClose`), `onState(fn)`, `state` (`saved`, `dirty`, `saving`, `error`), `dirty`, `stop()`. Le premier geste sur un fichier qui n'existe pas encore écrit tout de suite ; ensuite un instant après le dernier geste (800 ms) et au plus tard 2,5 s après le premier non écrit ; jamais deux écritures à la fois ; une écriture refusée se réessaie (1 s, 3 s, 8 s) et l'état dit `error`.
+- **`guardPage(autosave)`** : la page cachée ou quittée écrit tout de suite ce qui attend. **`provisionalName(noms, base)`** et **`UNTITLED`** : « Sans titre », « Sans titre (2) »… (accents, casse et espaces ignorés).
+- **Essais** : `test/autosave.test.mjs` (15, horloge de test) ; la règle elle-même se mesure dans un vrai Grist par GFS (`labo/run-nouveau-reprise.mjs`).
+
 ## 0.41.0 : le mode « Événements » du Mois et de l'Année (demande de Calendar+, 03/12/2026)
 
 Huitième correctif de Calendar+ (`docs/demandes-gfs/0008-*.patch` de son dépôt, à appliquer après le 0007), idée de son porteur le 03/12 (« la vue Événements aurait du sens aussi en mode mois et année, même principe qu'à la semaine »). Tout est additif : sans `modeMoisAnnee`, le Mois et l'Année restent des grilles.
