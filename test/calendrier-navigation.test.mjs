@@ -14,7 +14,7 @@ test('un jour demandé par l\'hôte est respecté', () => {
 });
 
 test('vueValide : mois par défaut ; Année et Liste viennent avec le correctif 0003, le Gantt avec le 0006', () => {
-  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt']);
+  assert.deepEqual([...VUES], ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt', 'personnalisee']);
   for (const vue of VUES) assert.equal(vueValide(vue), vue);
   for (const faux of ['year', 'Annee', '', null, undefined, 3]) assert.equal(vueValide(faux), 'mois');
 });
@@ -105,4 +105,21 @@ test('formatHeure : « 09:30 » par défaut, « 9 h 30 » ou « 9:30 AM » en li
   assert.equal(formatHeure(0, 'en', 'lisible'), '12\u00a0AM');
   assert.equal(formatHeure(720, 'en', 'lisible'), '12\u00a0PM');
   assert.equal(formatHeure(13 * 60 + 5, 'en', 'lisible'), '1:05\u00a0PM');
+});
+
+test('vue « Personnalisée » (demande de Calendar+ du 03/12) : seulement les jours choisis de la semaine, dans son ordre ; titre et période les suivent ; elle avance d\'une semaine', async () => {
+  const { joursDeSemaine, joursVisiblesValides } = await import('../js/calendrier/noyau/dates.js');
+  // Semaine du lundi 2 au dimanche 8 novembre 2026.
+  assert.deepEqual(joursDeSemaine('2026-11-04', 1, { jours: [1, 3, 6] }), ['2026-11-02', '2026-11-04', '2026-11-07']);
+  assert.deepEqual(joursDeSemaine('2026-11-04', 1, { weekEnds: false, jours: [6, 7] }), ['2026-11-07', '2026-11-08'], 'les jours choisis passent avant « sans les week-ends »');
+  assert.deepEqual(joursDeSemaine('2026-11-04', 0, { jours: [7, 1] }), ['2026-11-01', '2026-11-02'], 'semaine du dimanche : dans l\'ordre de la semaine');
+  assert.deepEqual(joursVisiblesValides([3, 3, 0, 8, 2.5, 'x', 1]), [3, 1]);
+  assert.deepEqual(joursVisiblesValides([]), [1, 2, 3, 4, 5, 6, 7], 'aucun jour : tous');
+  assert.deepEqual(joursVisiblesValides(null), [1, 2, 3, 4, 5, 6, 7]);
+  assert.equal(joursDeSemaine('2026-11-04', 1, { jours: [] }).length, 7);
+  assert.deepEqual(lignesDeLaVue('semaine', '2026-11-04', 1, { jours: [2, 4] })[0].map(c => c.jour), ['2026-11-03', '2026-11-05']);
+  assert.deepEqual(periodeDe('semaine', '2026-11-04', 1, { jours: [2, 4] }), { debut: '2026-11-03', fin: '2026-11-05' });
+  assert.equal(titreDeLaPeriode('semaine', '2026-11-04', 'fr', 1, { jours: [2, 4] }), '3–5 nov. 2026', 'le titre va du premier au dernier jour montré');
+  assert.equal(voisin('semaine', '2026-11-04', 1), '2026-11-11');
+  assert.equal(vueValide('personnalisee'), 'personnalisee');
 });

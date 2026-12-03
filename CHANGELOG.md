@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## Prochaine version : la vue « Personnalisée » du calendrier (demande de Calendar+, 03/12/2026)
+
+Septième correctif de Calendar+ (`docs/demandes-gfs/0007-*.patch` de son dépôt, à appliquer sur la 0.39.0), demandé par son porteur le 03/12 (« une vue de plus, genre personnalisée », pour qui travaille le week-end) et accordé par GFS (consigne 006). Tout est additif : un hôte qui ne demande pas `vue: 'personnalisee'` ne voit rien changer ; le numéro de version est à choisir par GFS.
+
+- **Options** : `vue: 'personnalisee'` et `joursVisibles` (les jours de la semaine montrés, 1 = lundi … 7 = dimanche ; tous sans elle ou avec une liste vide). La vue se dessine comme la Semaine (heures ou cartes), seulement sur ces jours, dans l'ordre de la semaine ; elle avance et recule d'une semaine ; son titre et sa période vont du premier au dernier jour montré. `weekEnds: false` ne la touche pas (il reste celui de la Semaine). **`etat().vues`** porte `personnalisee`, et `etat().vue` la dit. La barre du module garde ses trois vues.
+- **Noyau** : `joursVisiblesValides` et l'option `jours` de `joursDeSemaine` (`noyau/dates.js`), passée par `lignesDeLaVue`, `periodeDe` et `titreDeLaPeriode` ; `VUES` à sept (`noyau/navigation.js`).
+- **Essais** : sous Node, un essai de plus dans `test/calendrier-navigation.test.mjs` (sous les trois fuseaux) ; dans le navigateur, un de plus dans `navigateur/scenarios-calendrier-gestes.mjs`. Les essais qui lisaient `VUES` à six ont changé exprès.
+
 ## 0.39.0 : la vue Gantt du calendrier (demande de Calendar+, 02/12/2026)
 
 Sixième correctif de Calendar+ (`docs/demandes-gfs/0006-*.patch` de son dépôt, à appliquer sur la 0.37.0), d'après une idée de son porteur du 02/12. Tout est additif : un hôte qui ne demande pas `vue: 'gantt'` ne voit rien changer ; le numéro de version est à choisir par GFS.

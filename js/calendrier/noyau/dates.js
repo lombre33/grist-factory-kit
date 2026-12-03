@@ -73,10 +73,18 @@ export const debutDeSemaine = (jour, premier = LUNDI) => ajouterJours(jour, -ran
 // Samedi ou dimanche : les jours que l'option weekEnds: false retire de la vue Semaine.
 export const estWeekEnd = jour => rangDansLaSemaine(jour, LUNDI) >= 5;
 
-// Les jours de la semaine de `jour` ; sans les week-ends (`weekEnds: false`), du lundi au vendredi, quel que soit le premier jour (ils se suivent toujours).
-export function joursDeSemaine(jour, premier = LUNDI, { weekEnds = true } = {}) {
+// Les jours choisis de la vue « Personnalisée » (`joursVisibles`) : des numéros de 1 (lundi) à 7 (dimanche), sans doublon ; une liste vide ou fausse les donne tous.
+export function joursVisiblesValides(liste) {
+  const jours = Array.isArray(liste) ? [...new Set(liste.filter(n => Number.isInteger(n) && n >= 1 && n <= 7))] : [];
+  return jours.length ? jours : [1, 2, 3, 4, 5, 6, 7];
+}
+
+// Les jours de la semaine de `jour` ; sans les week-ends (`weekEnds: false`), du lundi au vendredi, quel que soit le premier jour (ils se suivent toujours). `jours` (la vue
+// « Personnalisée ») : seulement ces jours de la semaine (1 = lundi … 7 = dimanche), dans l'ordre de la semaine ; il passe avant `weekEnds`.
+export function joursDeSemaine(jour, premier = LUNDI, { weekEnds = true, jours: choisis = null } = {}) {
   const debut = debutDeSemaine(jour, premier);
   const jours = Array.from({ length: 7 }, (_, i) => ajouterJours(debut, i));
+  if (Array.isArray(choisis)) { const gardes = joursVisiblesValides(choisis); return jours.filter(j => gardes.includes(rangDansLaSemaine(j, LUNDI) + 1)); }
   return weekEnds === false ? jours.filter(j => !estWeekEnd(j)) : jours;
 }
 

@@ -20,7 +20,7 @@ export const LIGNES = [
   { id: 9, titre: 'Date cassée', debut: 'demain' },
 ];
 // Les vues que le module dessine (etat().vues, correctif 0003).
-export const VUES = ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt'];
+export const VUES = ['mois', 'semaine', 'jour', 'annee', 'liste', 'gantt', 'personnalisee'];
 export const HEURES = [
   { id: 20, titre: 'Point équipe', debut: '2026-11-03T09:30', fin: '2026-11-03T10:30' },
   { id: 21, titre: 'Atelier', debut: '2026-11-03T10:00', fin: '2026-11-03T12:00' },
@@ -216,6 +216,23 @@ const ESSAIS = [
     assert.equal(await page.locator('.cal-bande .cal-evt[data-id="1"]').count(), 1);
     await page.getByRole('button', { name: 'Suivant' }).click();
     assert.equal(await page.locator('.cal-fond').first().getAttribute('data-jour'), '2026-11-09');
+  }],
+  ['la vue « Personnalisée » (demande de Calendar+ du 03/12) : seulement les jours choisis, en heures ou en cartes ; l\'état dit « personnalisee » ; la Semaine revient entière ; « sans les week-ends » ne la touche pas', async ({ ouvrir }) => {
+    const porte = (p, nom, ...args) => p.evaluate(([n, a]) => kit.calendrier[n](...a), [nom, args]);
+    const page = await ouvrir({ options: { barre: false, vue: 'personnalisee', joursVisibles: [1, 3, 6], weekEnds: false } });
+    assert.deepEqual(await page.locator('.cal-colonne').evaluateAll(els => els.map(e => e.dataset.jour)), ['2026-11-02', '2026-11-04', '2026-11-07']);
+    const etat = await porte(page, 'etat');
+    assert.deepEqual([etat.vue, etat.debut, etat.fin], ['personnalisee', '2026-11-02', '2026-11-07']);
+    assert.ok(etat.vues.includes('personnalisee'));
+    assert.equal((await porte(page, 'naviguer', 1)).debut, '2026-11-09', 'elle avance d\'une semaine');
+    assert.equal((await porte(page, 'changerVue', 'semaine')).vue, 'semaine');
+    assert.equal(await page.locator('.cal-colonne').count(), 5, 'la Semaine garde « sans les week-ends »');
+    assert.equal((await porte(page, 'changerVue', 'personnalisee')).vue, 'personnalisee');
+    assert.equal(await page.locator('.cal-colonne').count(), 3);
+    await page.evaluate(() => kit.calendrier.definir({ lignes: [], options: { barre: false, vue: 'personnalisee', joursVisibles: [2, 4], modeSemaine: 'evenements', maintenant: () => new Date(2026, 10, 3, 10) } }));
+    assert.equal(await page.locator('.cal-onglet').count(), 2, 'en cartes, un onglet par jour choisi (cadre de 700 px)');
+    assert.equal((await porte(page, 'etat')).fin, '2026-11-12', 'les jours choisis suivent l\'hôte');
+    assert.deepEqual(page.erreurs, []);
   }],
   ['la vue Jour : une colonne, le jour en toutes lettres, précédent et suivant avancent d\'un jour', async ({ ouvrir }) => {
     const page = await ouvrir();

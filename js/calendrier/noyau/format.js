@@ -39,10 +39,10 @@ export const jourEtMois = (jour, langue) => formateur(langue, { day: 'numeric', 
 
 // Le titre de la période, celui de la barre : « Novembre 2026 », « 2 – 8 nov. 2026 », « Mercredi 4 novembre 2026 », « 2026 » ; pour la Liste, `aPartirDu` reçoit le jour d'où elle part
 // (« 23 novembre 2026 ») et rend la phrase de la langue. L'hôte qui dessine sa barre le reçoit tel quel (onEtat, etat()).
-export function titreDeLaPeriode(vue, jour, langue, premier = 1, { weekEnds = true, aPartirDu = texte => texte } = {}) {
+export function titreDeLaPeriode(vue, jour, langue, premier = 1, { weekEnds = true, jours = null, aPartirDu = texte => texte } = {}) {
   if (vue === 'jour') return majuscule(libelleJour(jour, langue));
   if (vue === 'annee') return jour.slice(0, 4);
   if (vue === 'liste') return aPartirDu(jourEtMois(debutDeSemaine(jour, premier), langue));
-  if (vue === 'semaine') return titreDeSemaine(joursDeSemaine(jour, premier, { weekEnds }), langue);
+  if (vue === 'semaine') return titreDeSemaine(joursDeSemaine(jour, premier, { weekEnds, jours }), langue);
   return titreDuMois(jour, langue);
 }
