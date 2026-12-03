@@ -21,7 +21,7 @@ export const TABLE_NOTE_MAX = 500;
 export function cleanNote(text, max = NOTE_MAX) {
   if (typeof text !== 'string') return '';
   const clean = text.replace(/\r\n?/g, '\n').replace(/\t/g, ' ')
-    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f؜​-‏‪-‮⁦-⁯﻿]/g, '')
+    .replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u206f\ufeff]/g, '')
     .replace(/[ ]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const chars = [...clean];
   return chars.length > max ? `${chars.slice(0, max - 1).join('').trimEnd()}…` : clean;

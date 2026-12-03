@@ -27,7 +27,7 @@ test('hors grammaire : refusé, jamais copié', () => {
     '$A == 1_000', '$A == 0x10', '$A == 007', '$A == 1abc', '$A == .5', '$ A < 1', '$1A < 1', '$A <', '< 1', '$A < ', '', '   ', 'TODAY', 'TODAY(1)', 'NOW()', 'DATE(2026, 1, 1) < $A',
     '$A in {1, 2}', '$A in $B', '$A in ($B,)', '$A in [$B]', '$A if $B else $C', '$A := 1', '$A = 1', '$A and', 'and $A', '$A not', '$A is', '$A is not 1', '(', ')', '$A < (1', 'rec', 'rec.', 'rec.A.b < 1',
     'True', '$A in [' + Array.from({ length: 51 }, (_, i) => i).join(',') + ']', `$A == "${'x'.repeat(101)}"`, `$A == ${'1 + '.repeat(40)}1`,
-    '$A == ' + '('.repeat(20) + '1' + ')'.repeat(20), 'not '.repeat(20) + '$A', '- '.repeat(20) + '$A', '$A == "‮"', '$A == "a\u0000"', 'x' + ' '.repeat(RULE_PAD) + '$A'];
+    '$A == ' + '('.repeat(20) + '1' + ')'.repeat(20), 'not '.repeat(20) + '$A', '- '.repeat(20) + '$A', '$A == "\u202e"', '$A == "a\u0000"', 'x' + ' '.repeat(RULE_PAD) + '$A'];
   // une constante, ou une somme de chaînes, est lue : sans danger
   for (const rule of refused.filter(r => r !== 'True')) assert.equal(parseRule(rule), null, JSON.stringify(rule));
   assert.ok(parseRule('True') && parseRule('1 + 2') && parseRule('$A < "x" + "y"'), 'une constante est lue');

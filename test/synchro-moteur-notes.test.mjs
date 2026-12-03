@@ -143,7 +143,7 @@ test('descriptions : SOURCE vers CIBLE', async (t) => {
 
 test('descriptions : texte nettoyé et borné', () => {
   assert.equal(cleanNote('  Bonjour\r\nle monde  '), 'Bonjour\nle monde');
-  assert.equal(cleanNote('a\u0000b‮c​d\u0007e'), 'abcde', 'ni caractères de contrôle ni sens d\'écriture');
+  assert.equal(cleanNote('a\u0000b\u202ec\u200bd\u0007e'), 'abcde', 'ni caractères de contrôle ni sens d\'écriture');
   assert.equal(cleanNote('a\t\tb'), 'a  b');
   assert.equal(cleanNote('un\n\n\n\n\ndeux'), 'un\n\ndeux');
   assert.equal(cleanNote(undefined), '');
@@ -172,7 +172,7 @@ test('descriptions : lecture des colonnes envoyées', () => {
 
 test('descriptions : exportSchema ne garde que du texte nettoyé', () => {
   const [first, second] = exportSchema([
-    { id: 'A', type: 'Text', desc: 'a‮', tdesc: 'x'.repeat(900), fmt: true },
+    { id: 'A', type: 'Text', desc: 'a\u202e', tdesc: 'x'.repeat(900), fmt: true },
     { id: 'B', type: 'Text', desc: { evil: true }, tdesc: 7, fmt: 'oui' },
   ], true);
   assert.equal(first.desc, 'a');

@@ -153,7 +153,7 @@ test('formules : un Échange n\'en lit ni n\'en pose', async () => {
 test('formules : texte nettoyé et borné', () => {
   assert.equal(cleanFormula('  $Montant * 2  \r\n'), '  $Montant * 2', 'l\'indentation compte en Python, les espaces de fin non');
   assert.equal(cleanFormula('\n\nreturn 1'), 'return 1');
-  assert.equal(cleanFormula('a\u0000b‮c​d\u0007e'), 'abcde', 'ni caractères de contrôle ni sens d\'écriture');
+  assert.equal(cleanFormula('a\u0000b\u202ec\u200bd\u0007e'), 'abcde', 'ni caractères de contrôle ni sens d\'écriture');
   assert.equal(cleanFormula('if x:\n\treturn 1'), 'if x:\n\treturn 1', 'tabulation et retours à la ligne gardés');
   assert.equal(cleanFormula(undefined), '');
   assert.equal(cleanFormula(12), '');
@@ -193,7 +193,7 @@ test('formules par défaut : ce que la SOURCE envoie', () => {
   assert.equal(sourceDefault(col({ isFormula: true })), '', 'une colonne de formule est une formule de colonne');
   assert.equal(sourceDefault(col({ type: 'Ref:Villes' })), '');
   assert.equal(sourceDefault(col({ type: 'Attachments' })), '');
-  assert.equal(sourceDefault(col({ formula: '\u0000"x"‮ ' })), '"x"', 'texte nettoyé');
+  assert.equal(sourceDefault(col({ formula: '\u0000"x"\u202e ' })), '"x"', 'texte nettoyé');
   assert.equal(sourceDefault(undefined), '');
   // Le total de la table se partage entre formules de colonne et formules par défaut.
   const live = [{ colId: 'A', isFormula: true, type: 'Text', formula: 'x'.repeat(900) }, col({ colId: 'B', formula: 'y'.repeat(900) }), col({ colId: 'C', formula: 'z'.repeat(900) })];
@@ -222,12 +222,12 @@ test('formules par défaut : ce que la CIBLE pose', () => {
 });
 
 test('formules : exportSchema ne garde que du texte nettoyé', () => {
-  const [first, second, third] = exportSchema([{ id: 'A', type: 'Text', fx: '$B‮ + 1  ' }, { id: 'B', type: 'Text', fx: { evil: true } }, { id: 'C', type: 'Text', fx: 'x'.repeat(5000) }], true);
+  const [first, second, third] = exportSchema([{ id: 'A', type: 'Text', fx: '$B\u202e + 1  ' }, { id: 'B', type: 'Text', fx: { evil: true } }, { id: 'C', type: 'Text', fx: 'x'.repeat(5000) }], true);
   assert.equal(first.fx, '$B + 1');
   assert.equal(Object.hasOwn(second, 'fx'), false);
   assert.equal(third.fx, '', 'trop longue : vide');
   assert.equal(Object.hasOwn(exportSchema([{ id: 'A', type: 'Text', fx: '1' }])[0], 'fx'), false, 'jamais dans un code ni dans la note du journal');
-  const [initial, empty, bad] = exportSchema([{ id: 'A', type: 'Text', fd: '"x"‮ ' }, { id: 'B', type: 'Text', fd: '' }, { id: 'C', type: 'Text', fd: { evil: true } }], true);
+  const [initial, empty, bad] = exportSchema([{ id: 'A', type: 'Text', fd: '"x"\u202e ' }, { id: 'B', type: 'Text', fd: '' }, { id: 'C', type: 'Text', fd: { evil: true } }], true);
   assert.equal(initial.fd, '"x"');
   assert.deepEqual([Object.hasOwn(empty, 'fd'), Object.hasOwn(bad, 'fd')], [false, false], 'une formule par défaut vide ou qui n\'est pas du texte ne passe pas');
   assert.equal(Object.hasOwn(exportSchema([{ id: 'A', type: 'Text', fd: '"x"' }])[0], 'fd'), false, 'jamais dans un code ni dans la note du journal');
