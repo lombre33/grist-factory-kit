@@ -198,6 +198,19 @@ button.cal-cartes-tete:hover { background: var(--accent-solid-hover, var(--accen
   .cal-carte-titre { font-size: 14px; }
 }
 
+/* Le mode « Événements » du Mois et de l'Année (modeMoisAnnee) : des cases de cartes en grille, autant de colonnes que la largeur en tient ; les en-têtes et les cartes sont ceux
+   de la Semaine. Une case de mois sans rien est plus discrète. */
+.cal-cartes-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); align-items: start; align-content: start; gap: 8px; flex: 1 1 auto; min-height: 0;
+  overflow: auto; padding: 10px 12px; background: var(--surface-sunken); }
+.cal-cartes-case { display: flex; flex-direction: column; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-card); }
+.cal-cartes-case.cal-survol { outline: 2px dashed var(--accent); outline-offset: -2px; }
+.cal-cartes-annee .cal-cartes-tete { min-height: 52px; justify-content: flex-end; }
+.cal-cartes-case-vide { box-shadow: none; }
+.cal-cartes-case-vide .cal-cartes-tete, .cal-cartes-case-vide button.cal-cartes-tete:hover { background: var(--surface-sunken); color: var(--text-muted); }
+.cal-cartes-vide { display: flex; align-items: center; justify-content: center; }
+.cal-cartes-case .cal-carte-titre { font-size: 14px; line-height: 18px; }
+@container cal (max-width: 480px) { .cal-cartes-grille { grid-template-columns: minmax(0, 1fr); padding: 8px; } }
+
 /* La vue Année : douze petits mois, les jours teintés selon ce qu'ils portent, aujourd'hui cerclé, le mois en cours encadré. */
 .cal-annee { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(min-content, 1fr); gap: 10px; flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 14px 4px; }
 .cal-an-mois { display: flex; flex-direction: column; min-width: 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 10px; }

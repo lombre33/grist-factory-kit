@@ -23,7 +23,8 @@ export function texteDeLHeure(ctx, evenement, jour) {
 
 export const iconeDuLieu = () => h('span', { class: 'cal-icone-lieu', 'aria-hidden': 'true' });
 
-function construireCarte(ctx, evenement, jour, colonne) {
+// `avecDate` : la carte dit aussi son jour (« 4 déc. · 9 h »), dans les cases de l'Année.
+export function construireCarte(ctx, evenement, jour, colonne, { avecDate = false } = {}) {
   const modifiable = !ctx.lectureSeule && evenement.modifiable;
   const ouvrir = () => ctx.ouvrir(evenement.id, carte);
   const titre = evenement.titre || ctx.t('cal.sansTitre');
@@ -31,7 +32,7 @@ function construireCarte(ctx, evenement, jour, colonne) {
     class: `cal-carte${modifiable ? '' : ' cal-grise'}`, role: 'button', tabindex: '0', dataset: { id: String(evenement.id) },
     title: modifiable ? titre : `${titre} · ${ctx.t(ctx.lectureSeule ? 'cal.lectureSeule' : 'cal.nonModifiable')}`, on: { click: ouvrir, keydown: surTouche(ouvrir) },
   },
-  h('div', { class: 'cal-carte-haut' }, h('span', { class: 'cal-carte-heure' }, texteDeLHeure(ctx, evenement, jour)), evenement.categorie ? h('span', { class: 'cal-carte-type' }, evenement.categorie) : null),
+  h('div', { class: 'cal-carte-haut' }, h('span', { class: 'cal-carte-heure' }, avecDate ? `${jourMoisCourt(jour, ctx.langue)} · ${texteDeLHeure(ctx, evenement, jour)}` : texteDeLHeure(ctx, evenement, jour)), evenement.categorie ? h('span', { class: 'cal-carte-type' }, evenement.categorie) : null),
   h('div', { class: 'cal-carte-titre' }, titre),
   evenement.lieu ? h('div', { class: 'cal-carte-lieu' }, iconeDuLieu(), h('span', {}, evenement.lieu)) : null,
   evenement.responsables.length ? h('div', { class: 'cal-carte-qui' }, evenement.responsables.join(', ')) : null);
@@ -41,7 +42,7 @@ function construireCarte(ctx, evenement, jour, colonne) {
 }
 
 // L'en-tête d'une colonne : le nom du jour et sa date en toutes lettres, ou en court quand la colonne est mince (la feuille choisit) ; un bouton en Semaine, qui ouvre le jour en vue Jour.
-function construireTete(ctx, jour, cliquable) {
+export function construireTete(ctx, jour, cliquable) {
   const contenu = [
     h('span', { class: 'cal-cartes-nom' }, h('span', { class: 'cal-long' }, nomLong(jour, ctx.langue)), h('span', { class: 'cal-court' }, nomCourt(jour, ctx.langue))),
     h('span', { class: 'cal-cartes-date' }, h('span', { class: 'cal-long' }, jourMoisCourt(jour, ctx.langue)), h('span', { class: 'cal-court' }, numeroDuJour(jour))),
@@ -52,7 +53,7 @@ function construireTete(ctx, jour, cliquable) {
 }
 
 // Une colonne accepte qu'on y dépose une carte (d'un autre jour) ou une puce du plateau « Sans date » : le module calcule les dates, l'hôte écrit.
-function accepterSurLaColonne(ctx, colonne, jour) {
+export function accepterSurLaColonne(ctx, colonne, jour) {
   colonne.addEventListener('dragover', glisser => { if (!ctx.glisse.courant) return; accepterLeDepot(glisser); colonne.classList.add('cal-survol'); });
   colonne.addEventListener('dragleave', glisser => { if (!colonne.contains(glisser.relatedTarget)) colonne.classList.remove('cal-survol'); });
   colonne.addEventListener('drop', glisser => {

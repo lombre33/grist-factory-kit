@@ -45,3 +45,22 @@ export function ongletVoisin(jours, courant, touche) {
   const rang = Math.max(0, jours.indexOf(courant));
   return jours[(rang + pas + jours.length) % jours.length];
 }
+
+// Le mode « Événements » du Mois et de l'Année (option modeMoisAnnee : 'evenements') : des cases remplies de cartes, sur le principe de la Semaine.
+// Le Mois : une case par jour du mois qui a quelque chose (aujourd'hui aussi, vide, pour s'y retrouver), dans l'ordre. `jours` : les jours du mois (AAAA-MM-JJ).
+export function casesDuMois(evenements, jours, aujourdhui = null) {
+  return jours.map(jour => ({ jour, cartes: cartesDuJour(evenements, jour) })).filter(c => c.cartes.length || c.jour === aujourdhui);
+}
+
+// L'Année : douze cases, une par mois, avec les événements qui le touchent (par date de début, puis par titre) et le jour à écrire sur chaque carte (son début, ou le 1er du mois
+// quand il a commencé avant).
+export function casesDeLAnnee(evenements, annee) {
+  return Array.from({ length: 12 }, (_, i) => {
+    const mois = `${annee}-${String(i + 1).padStart(2, '0')}`;
+    const [premier, dernier] = [`${mois}-01`, `${mois}-31`];
+    const cartes = evenements.filter(e => !e.sansDate && e.debut <= dernier && e.fin >= premier)
+      .sort((a, b) => comparerTexte(a.debut, b.debut) || comparerTexte(a.heureDebut ?? '', b.heureDebut ?? '') || comparerTexte(a.titre, b.titre) || comparerTexte(String(a.id), String(b.id)))
+      .map(evenement => ({ evenement, jour: evenement.debut < premier ? premier : evenement.debut }));
+    return { mois: premier, cartes };
+  });
+}

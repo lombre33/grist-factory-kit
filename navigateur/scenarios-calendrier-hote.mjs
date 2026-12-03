@@ -3,7 +3,7 @@
 // onCreer({ debut, fin, ancre }), la case marquée ou le bloc fantôme de la grille horaire tant que la bulle reste ouverte). Demande de Calendar+ (maquette v4.1, lots B et C).
 import assert from 'node:assert/strict';
 import { check } from './aide.mjs';
-import { HEURES, LIGNES, VUES, ouvrirCalendrier } from './scenarios-calendrier-gestes.mjs';
+import { HEURES, LIGNES, VUES, VUES_EN_CARTES, ouvrirCalendrier } from './scenarios-calendrier-gestes.mjs';
 
 const appels = (page, nom) => page.evaluate(n => kit.appels.filter(a => a.nom === n).map(a => a.valeur), nom);
 const porte = (page, nom, ...args) => page.evaluate(([n, a]) => kit.calendrier[n](...a), [nom, args]);
@@ -18,13 +18,13 @@ const ESSAIS = [
     assert.equal(await page.locator('.cal-corps .cal-ligne').count(), 6);
     const [cal, entete] = [await page.locator('.cal').boundingBox(), await page.locator('.cal-entete').boundingBox()];
     assert.ok(entete.y - cal.y < 4, `la grille commence en haut : ${entete.y - cal.y} px`);
-    assert.deepEqual(await porte(page, 'etat'), { vue: 'mois', jourCourant: '2026-11-03', titre: 'Novembre 2026', debut: '2026-11-01', fin: '2026-11-30', sansDate: 2, plateau: false, vues: VUES });
+    assert.deepEqual(await porte(page, 'etat'), { vue: 'mois', jourCourant: '2026-11-03', titre: 'Novembre 2026', debut: '2026-11-01', fin: '2026-11-30', sansDate: 2, plateau: false, vues: VUES, vuesEnCartes: VUES_EN_CARTES });
     assert.deepEqual(page.erreurs, []);
   }],
   ['la porte de la barre : naviguer, changerVue, aller et aujourdhui rendent l\'état d\'après et appellent onEtat avec le même', async ({ ouvrir }) => {
     const page = await ouvrir({ options: { barre: false } });
     const suivant = await porte(page, 'naviguer', 1);
-    assert.deepEqual(suivant, { vue: 'mois', jourCourant: '2026-12-03', titre: 'Décembre 2026', debut: '2026-12-01', fin: '2026-12-31', sansDate: 2, plateau: false, vues: VUES });
+    assert.deepEqual(suivant, { vue: 'mois', jourCourant: '2026-12-03', titre: 'Décembre 2026', debut: '2026-12-01', fin: '2026-12-31', sansDate: 2, plateau: false, vues: VUES, vuesEnCartes: VUES_EN_CARTES });
     assert.deepEqual((await appels(page, 'etat')).at(-1), suivant);
     const semaine = await porte(page, 'changerVue', 'semaine');
     assert.equal(semaine.vue, 'semaine');
@@ -33,7 +33,7 @@ const ESSAIS = [
     assert.equal(await page.locator('.cal-colonne').count(), 7);
     assert.equal((await porte(page, 'naviguer', -1)).debut, '2026-11-23');
     assert.equal((await porte(page, 'aller', '2027-02-10')).jourCourant, '2027-02-10');
-    assert.deepEqual(await porte(page, 'aujourdhui'), { vue: 'semaine', jourCourant: '2026-11-03', titre: (await porte(page, 'etat')).titre, debut: '2026-11-02', fin: '2026-11-08', sansDate: 2, plateau: false, vues: VUES });
+    assert.deepEqual(await porte(page, 'aujourdhui'), { vue: 'semaine', jourCourant: '2026-11-03', titre: (await porte(page, 'etat')).titre, debut: '2026-11-02', fin: '2026-11-08', sansDate: 2, plateau: false, vues: VUES, vuesEnCartes: VUES_EN_CARTES });
     assert.equal((await porte(page, 'changerVue', 'jour')).titre, 'Mardi 3 novembre 2026');
     assert.deepEqual((await appels(page, 'etat')).at(-1), await porte(page, 'etat'));
   }],
@@ -60,7 +60,7 @@ const ESSAIS = [
   ['avec la barre du module, onEtat porte aussi l\'état complet, dans la langue de l\'hôte', async ({ ouvrir }) => {
     const page = await ouvrir({ options: { langue: 'en' } });
     await page.getByRole('button', { name: 'Next' }).click();
-    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'mois', jourCourant: '2026-12-03', titre: 'December 2026', debut: '2026-12-01', fin: '2026-12-31', sansDate: 2, plateau: false, vues: VUES });
+    assert.deepEqual((await appels(page, 'etat')).at(-1), { vue: 'mois', jourCourant: '2026-12-03', titre: 'December 2026', debut: '2026-12-01', fin: '2026-12-31', sansDate: 2, plateau: false, vues: VUES, vuesEnCartes: VUES_EN_CARTES });
     assert.equal(await page.locator('.cal-titre').innerText(), 'December 2026', 'la barre du module et l\'état ont le même titre');
   }],
   ['onOuvrir reçoit l\'ancre : la barre cliquée, ou choisie au clavier', async ({ ouvrir }) => {

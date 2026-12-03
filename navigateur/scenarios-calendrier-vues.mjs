@@ -28,6 +28,26 @@ export const AGENDA = [
 const CARTES = { vue: 'semaine', modeSemaine: 'evenements' };
 
 const ESSAIS = [
+  ['modeMoisAnnee : le Mois en cases de cartes (les jours remplis et aujourd\'hui ; l\'en-tête ouvre le Jour), l\'Année en douze cases (l\'en-tête ouvre le Mois) ; vuesEnCartes', async ({ ouvrir }) => {
+    const page = await ouvrir({ ...LARGE, lignes: AGENDA, options: { vue: 'mois', barre: false, modeMoisAnnee: 'evenements', formatHeure: 'lisible' } });
+    assert.equal(await page.locator('.cal-ligne').count(), 0, 'pas de grille du mois');
+    assert.deepEqual(await page.locator('.cal-cartes-case').evaluateAll(es => es.map(e => e.dataset.jour)), ['2026-11-02', '2026-11-03', '2026-11-04', '2026-11-05', '2026-11-07']);
+    assert.deepEqual(await page.locator('.cal-cartes-case[data-jour="2026-11-02"] .cal-carte').evaluateAll(es => es.map(e => e.dataset.id)), ['2', '1', '3']);
+    assert.ok((await porte(page, 'etat')).vuesEnCartes.includes('mois'));
+    await page.locator('.cal-carte[data-id="4"]').click();
+    assert.deepEqual(await appels(page, 'ouvrir'), [4]);
+    await page.locator('.cal-cartes-case[data-jour="2026-11-07"] .cal-cartes-tete').click();
+    assert.deepEqual([(await porte(page, 'etat')).vue, (await porte(page, 'etat')).jourCourant], ['jour', '2026-11-07']);
+    await porte(page, 'changerVue', 'annee');
+    assert.equal(await page.locator('.cal-cartes-annee .cal-cartes-case').count(), 12);
+    assert.deepEqual(await textes(page, '.cal-cartes-case[data-mois="2026-12"] .cal-carte-heure'), ['15 déc. · Journée']);
+    assert.equal(await page.locator('.cal-cartes-case[data-mois="2026-01"]').getAttribute('class'), 'cal-cartes-case cal-cartes-case-vide');
+    await page.locator('.cal-cartes-case[data-mois="2026-12"] .cal-cartes-tete').click();
+    assert.deepEqual([(await porte(page, 'etat')).vue, (await porte(page, 'etat')).jourCourant.slice(0, 7)], ['mois', '2026-12']);
+    const grille = await ouvrir({ ...LARGE, lignes: AGENDA, options: { vue: 'mois', barre: false } });
+    assert.equal(await grille.locator('.cal-cartes-case').count(), 0, 'sans l\'option : la grille, comme avant');
+    assert.deepEqual(page.erreurs, []);
+  }],
   ['l\'en-tête des jours : le jour en abrégé et son numéro, aujourd\'hui dans un rond, le fuseau dans le coin, « Journée » devant la bande, la première heure lisible', async ({ ouvrir }) => {
     const page = await ouvrir({ ...LARGE, lignes: AGENDA, options: { vue: 'semaine', barre: false, fuseau: 'UTC+1', plageHoraire: { debut: 8, fin: 20 } } });
     assert.deepEqual(await textes(page, '.cal-tete-nom'), ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM']);

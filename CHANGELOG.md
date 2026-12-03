@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.41.0 : le mode « Événements » du Mois et de l'Année (demande de Calendar+, 03/12/2026)
+
+Huitième correctif de Calendar+ (`docs/demandes-gfs/0008-*.patch` de son dépôt, à appliquer après le 0007), idée de son porteur le 03/12 (« la vue Événements aurait du sens aussi en mode mois et année, même principe qu'à la semaine »). Tout est additif : sans `modeMoisAnnee`, le Mois et l'Année restent des grilles.
+
+- **Option** `modeMoisAnnee: 'evenements'` : le Mois en cases de cartes, une par jour qui a quelque chose (et aujourd'hui), l'en-tête ouvre le Jour, on y dépose une carte, « Ajouter » y crée ; l'Année en douze cases, une par mois, l'en-tête ouvre le Mois, chaque carte dit son jour. Les cartes et les en-têtes sont ceux de la Semaine. **`etat().vuesEnCartes`** dit les vues qui ont un mode « Événements », pour que l'hôte n'offre le choix que là.
+- **Noyau** : `casesDuMois`, `casesDeLAnnee` (`noyau/cartes.js`). **Vue** : `vue/cartes-periode.js` ; `construireCarte`, `construireTete` et `accepterSurLaColonne` exportés de `vue/cartes.js`.
+- **Essais** : deux sous Node dans `test/calendrier-vues.test.mjs` (sous les trois fuseaux) ; un dans le navigateur (`navigateur/scenarios-calendrier-vues.mjs`). Les essais qui comparaient `etat()` en entier lisent `vuesEnCartes` exprès.
+
 ## 0.40.0 : la vue « Personnalisée » du calendrier (demande de Calendar+, 03/12/2026)
 
 Septième correctif de Calendar+ (`docs/demandes-gfs/0007-*.patch` de son dépôt, à appliquer sur la 0.39.0), demandé par son porteur le 03/12 (« une vue de plus, genre personnalisée », pour qui travaille le week-end) et accordé par GFS (consigne 006). Tout est additif : un hôte qui ne demande pas `vue: 'personnalisee'` ne voit rien changer ; le numéro de version est à choisir par GFS.

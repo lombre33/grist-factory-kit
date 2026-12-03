@@ -35,6 +35,8 @@ export const TEXTES = {
   'cal.ouvrirJour': { fr: 'Ouvrir le {jour} en vue Jour', en: 'Open {jour} in Day view' },
   'cal.ouvrirMois': { fr: 'Ouvrir {mois} en vue Mois', en: 'Open {mois} in Month view' },
   'cal.rienDePrevu': { fr: 'Rien de prévu', en: 'Nothing planned' },
+  'cal.rienCeMois': { fr: 'Rien de prévu ce mois-ci.', en: 'Nothing planned this month.' },
+  'cal.nEvenements': { fr: '{n|Un événement|{n} événements}', en: '{n|One event|{n} events}' },
   'cal.weekEnd': { fr: 'Week-end', en: 'Weekend' },
   'cal.ajouter': { fr: 'Ajouter', en: 'Add' },
   'cal.creerLe': { fr: 'Créer le {jour}', en: 'Create on {jour}' },

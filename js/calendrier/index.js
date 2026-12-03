@@ -11,7 +11,8 @@
 //   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer), plageHoraire ({ debut: 8, fin: 20 }), weekEnds (false : la
 //   Semaine du lundi au vendredi), formatHeure ('lisible' : « 9 h 30 »), numerosSemaine (false), heureDansLeMois (false), modeSemaine ('evenements' : les vues Semaine et Jour en
 //   cartes, une colonne par jour), fuseau (un texte court, « UTC+1 », dans le coin de l'en-tête des jours), joursVisibles (la vue « personnalisee » : les jours de la semaine montrés,
-//   1 = lundi … 7 = dimanche ; tous sans elle). `etat().vues` dit les vues que ce module dessine.
+//   1 = lundi … 7 = dimanche ; tous sans elle), modeMoisAnnee ('evenements' : le Mois et l'Année en cases de cartes ; la grille sans elle). `etat().vues` dit les vues que ce
+//   module dessine, `etat().vuesEnCartes` celles qui ont un mode « Événements ».
 import { h } from './lien-kit.js';
 import { creerTraduction } from './textes.js';
 import { aujourdhui as aujourdhuiDe, estJour, joursVisiblesValides } from './noyau/dates.js';
@@ -24,6 +25,7 @@ import { PAR_PAGE } from './noyau/liste.js';
 import { construireAnnee } from './vue/annee.js';
 import { construireBarre } from './vue/barre.js';
 import { construireCartes } from './vue/cartes.js';
+import { construireAnneeEnCartes, construireMoisEnCartes } from './vue/cartes-periode.js';
 import { construireGantt } from './vue/gantt.js';
 import { construireListe } from './vue/liste.js';
 import { HEURE_AU_DEFILEMENT, placerMaintenant } from './vue/horaire.js';
@@ -109,17 +111,19 @@ function selecteurDuFocus(element) {
 // Ce que montre le milieu : la grille du mois, les heures ou les cartes de la Semaine et du Jour, l'Année, la Liste.
 function construirePrincipal(ctx) {
   const { vue, jour } = ctx.etat;
-  if (vue === 'annee') return construireAnnee(ctx);
+  const enCartes = ctx.options.modeMoisAnnee === 'evenements';
+  if (vue === 'annee') return enCartes ? construireAnneeEnCartes(ctx) : construireAnnee(ctx);
   if (vue === 'liste') return construireListe(ctx);
   if (vue === 'gantt') return construireGantt(ctx);
   const lignes = lignesDeLaVue(vue, jour, ctx.premierJour(), JOURS_DE_LA_SEMAINE(ctx.options, ctx.etat));
+  if (vue === 'mois' && enCartes) return construireMoisEnCartes(ctx, lignes.flat().map(cellule => cellule.jour).filter(j => j.slice(0, 7) === jour.slice(0, 7)));
   if (vue === 'mois') return construireGrille(ctx, lignes);
   if (ctx.options.modeSemaine === 'evenements') return construireCartes(ctx, lignes[0].map(cellule => cellule.jour));
   return construireVueHoraire(ctx, lignes[0]);
 }
 
 // Ce qui défile dans les cartes, l'Année et la Liste garde sa place quand le calendrier se redessine sur la même vue, au même jour (l'hôte redonne ses lignes, « Afficher la suite »).
-const DEFILANTS = '.cal-cartes, .cal-annee, .cal-agenda-corps, .cal-gantt';
+const DEFILANTS = '.cal-cartes, .cal-cartes-grille, .cal-annee, .cal-agenda-corps, .cal-gantt';
 function retenirDefilement(element, memeVue) {
   const defilant = memeVue ? element.querySelector(DEFILANTS) : null;
   const place = defilant ? { haut: defilant.scrollTop, gauche: defilant.scrollLeft } : null;
@@ -149,7 +153,7 @@ function creerRendu(element, ctx) {
 
   function dessiner() {
     const { etat, modele } = ctx;
-    const cartes = (etat.vue === 'semaine' || etat.vue === 'jour') && ctx.options.modeSemaine === 'evenements';
+    const cartes = ((etat.vue === 'semaine' || etat.vue === 'jour') && ctx.options.modeSemaine === 'evenements') || ((etat.vue === 'mois' || etat.vue === 'annee') && ctx.options.modeMoisAnnee === 'evenements');
     element.classList.toggle('cal-sans-semaines', ctx.options.numerosSemaine === false);
     const barre = ctx.options.barre === false ? null : construireBarre(ctx, { titre: ctx.etatComplet().titre });
     const defile = element.querySelector('.cal-heures');
@@ -200,6 +204,9 @@ function creerRendu(element, ctx) {
   };
 }
 
+// Les vues qui ont un mode « Événements » (modeSemaine pour la Semaine et le Jour, modeMoisAnnee pour le Mois et l'Année) : l'hôte n'offre le choix que là.
+const VUES_EN_CARTES = Object.freeze(['semaine', 'jour', 'personnalisee', 'mois', 'annee']);
+
 // L'état que l'hôte lit pour dessiner sa barre : la vue, le jour, le titre et les bornes de la période, le nombre de lignes sans date et si leur plateau est ouvert.
 function etatDe({ etat, options, modele, traduction }) {
   const premier = premierJourValide(options.debutSemaine);
@@ -208,7 +215,7 @@ function etatDe({ etat, options, modele, traduction }) {
   const aPartirDu = jour => traduction.t('cal.aPartirDu', { jour });
   return {
     vue: vueVisible(etat), jourCourant: etat.jour, titre: titreDeLaPeriode(etat.vue, etat.jour, traduction.language, premier, { ...semaine, aPartirDu }), ...periodeDe(etat.vue, etat.jour, premier, semaine),
-    sansDate, plateau: Boolean(etat.plateau && sansDate), vues: [...VUES],
+    sansDate, plateau: Boolean(etat.plateau && sansDate), vues: [...VUES], vuesEnCartes: [...VUES_EN_CARTES],
   };
 }
 

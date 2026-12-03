@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normaliser } from '../js/calendrier/noyau/evenements.js';
-import { cartesDuJour, colonnesDeCartes, heureDeLaCarte, ongletVoisin } from '../js/calendrier/noyau/cartes.js';
+import { cartesDuJour, casesDeLAnnee, casesDuMois, colonnesDeCartes, heureDeLaCarte, ongletVoisin } from '../js/calendrier/noyau/cartes.js';
 import { moisDeLAnnee, niveauDuJour, nombresParJour } from '../js/calendrier/noyau/annee.js';
 import { listeAPartirDe, motifDe, PAR_PAGE } from '../js/calendrier/noyau/liste.js';
 import { joursDeSemaine } from '../js/calendrier/noyau/dates.js';
@@ -127,4 +127,29 @@ test('le motif d\'une affiche : six dessins, le même pour un même texte', () =
   assert.equal(motifDe('Réunion'), motifDe('Réunion'));
   assert.ok(new Set(motifs).size >= 3, 'des catégories différentes ne tombent pas toutes sur le même dessin');
   assert.equal(motifDe(null), motifDe(''));
+});
+
+test('modeMoisAnnee : le Mois en cases, une par jour qui a quelque chose (aujourd\'hui aussi), dans l\'ordre des jours', () => {
+  const liste = evenements([
+    { id: 1, titre: 'Comité', debut: '2026-12-04T14:00' }, { id: 2, titre: 'Atelier', debut: '2026-12-04T09:00' },
+    { id: 3, titre: 'Séminaire', debut: '2026-12-09', fin: '2026-12-10' }, { id: 4, titre: 'Ailleurs', debut: '2026-11-30' },
+  ]);
+  const jours = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+  const cases = casesDuMois(liste, jours, '2026-12-03');
+  assert.deepEqual(cases.map(c => [c.jour, ids(c.cartes)]), [['2026-12-03', []], ['2026-12-04', [2, 1]], ['2026-12-09', [3]], ['2026-12-10', [3]]]);
+  assert.deepEqual(casesDuMois(liste, jours).map(c => c.jour), ['2026-12-04', '2026-12-09', '2026-12-10'], 'sans aujourd\'hui : seulement les jours remplis');
+});
+
+test('modeMoisAnnee : l\'Année en douze cases, les événements de chaque mois par date, le jour écrit sur la carte (le 1er pour ce qui a commencé avant)', () => {
+  const liste = evenements([
+    { id: 1, titre: 'Vœux', debut: '2026-01-08T10:00' }, { id: 2, titre: 'Congé', debut: '2026-01-28', fin: '2026-02-03' },
+    { id: 3, titre: 'Salon', debut: '2026-03-14' }, { id: 4, titre: 'Autre année', debut: '2025-12-30' }, { id: 5, titre: 'Bilan', debut: '2026-03-02' },
+  ]);
+  const cases = casesDeLAnnee(liste, 2026);
+  assert.equal(cases.length, 12);
+  assert.deepEqual(cases.map(c => c.mois).slice(0, 3), ['2026-01-01', '2026-02-01', '2026-03-01']);
+  assert.deepEqual(cases[0].cartes.map(c => [c.evenement.id, c.jour]), [[1, '2026-01-08'], [2, '2026-01-28']]);
+  assert.deepEqual(cases[1].cartes.map(c => [c.evenement.id, c.jour]), [[2, '2026-02-01']]);
+  assert.deepEqual(cases[2].cartes.map(c => c.evenement.id), [5, 3]);
+  assert.deepEqual(cases[11].cartes, []);
 });
