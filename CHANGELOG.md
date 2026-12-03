@@ -2,7 +2,7 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
-## Prochaine version : la vue « Personnalisée » du calendrier (demande de Calendar+, 03/12/2026)
+## 0.40.0 : la vue « Personnalisée » du calendrier (demande de Calendar+, 03/12/2026)
 
 Septième correctif de Calendar+ (`docs/demandes-gfs/0007-*.patch` de son dépôt, à appliquer sur la 0.39.0), demandé par son porteur le 03/12 (« une vue de plus, genre personnalisée », pour qui travaille le week-end) et accordé par GFS (consigne 006). Tout est additif : un hôte qui ne demande pas `vue: 'personnalisee'` ne voit rien changer ; le numéro de version est à choisir par GFS.
 
