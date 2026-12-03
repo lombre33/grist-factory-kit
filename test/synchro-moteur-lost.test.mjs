@@ -98,7 +98,7 @@ test('markReceptions : ajoute la marque à une réception d\'avant, la tient à 
 
 test('une description d\'une autre personne ou abîmée n\'est jamais prise pour une marque', () => {
   for (const text of ['', 'bonjour', '{"syncPlus":null}', '{"syncPlus":{"journal":"a b"}}', '{"syncPlus":{"journal":"X;DROP"}}', '[]', 'null']) assert.equal(readMark(text), null, text);
-  assert.deepEqual(readMark('{"syncPlus":{"journal":"Journal_X","name":"Annu‮aire","dests":["A","b c",7]}}'), { journal: 'Journal_X', name: 'Annu aire', dests: ['A'] });
+  assert.deepEqual(readMark('{"syncPlus":{"journal":"Journal_X","name":"Annu\u202eaire","dests":["A","b c",7]}}'), { journal: 'Journal_X', name: 'Annu aire', dests: ['A'] });
 });
 
 // Journal renommé (retour d'un testeur, 19 novembre) : la SOURCE écrit toujours sous l'ancien nom, que Grist ne trouve plus.
