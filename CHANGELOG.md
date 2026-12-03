@@ -2,7 +2,7 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
-## Prochaine version : la vue Gantt du calendrier (demande de Calendar+, 02/12/2026)
+## 0.39.0 : la vue Gantt du calendrier (demande de Calendar+, 02/12/2026)
 
 Sixième correctif de Calendar+ (`docs/demandes-gfs/0006-*.patch` de son dépôt, à appliquer sur la 0.37.0), d'après une idée de son porteur du 02/12. Tout est additif : un hôte qui ne demande pas `vue: 'gantt'` ne voit rien changer ; le numéro de version est à choisir par GFS.
 
