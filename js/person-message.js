@@ -30,6 +30,13 @@ export function normalizeDirectories(raw) {
   return (Array.isArray(raw) ? raw : []).filter(entry => isObject(entry) && text(entry.table).trim() !== '').map(entry => ({ nom: text(entry.nom).trim(), table: text(entry.table).trim(),
     colonneNom: text(entry.colonneNom).trim() || null }));
 }
+// La réponse de `creerAnnuaire` (5.4, point 19) : `{ cree: true }`, ou `{ cree: false, raison }` ; `raison` est fermée : `acces`, `existe`, `ecriture`, `annule` ou `inconnue` (tout le reste, y compris une réponse qui
+// n'est pas un objet). L'app lit `cree` et, au besoin, `raison` ; jamais autre chose de la fenêtre de GFS.
+export const CREATE_REASONS = ['acces', 'existe', 'ecriture', 'annule', 'inconnue'];
+export function normalizeCreated(raw) {
+  if (isObject(raw) && raw.cree === true) return { cree: true };
+  return { cree: false, raison: isObject(raw) && CREATE_REASONS.includes(raw.raison) ? raw.raison : 'inconnue' };
+}
 // Les tables de lieux du document que GFS dit à l'app (5.4, point 21) : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }]. `table` : le nom de la table, qu'une colonne Référence vise ; les trois colonnes
 // sont celles que la table a (`Name`, `Use`, `Capacity` pour la table des lieux de GFS), `null` pour celle qu'elle n'a pas. Une entrée sans table n'est pas gardée ; ce qui n'est pas une liste vaut [].
 export function normalizePlaces(raw) {

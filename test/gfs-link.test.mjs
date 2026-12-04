@@ -603,6 +603,31 @@ test('directories (5.4, point 17) : l\'appel `annuaires` rend [{ nom, table, col
   assert.equal(seule.sent.length, 0);
 });
 
+test('createDirectory (5.4, point 19) : l\'appel `creerAnnuaire` rend { cree: true } ou { cree: false, raison } ; une raison hors de la liste vaut `inconnue` ; la même demande rend la même promesse', async () => {
+  const { fake, link } = await hosted();
+  const asked = link.createDirectory();
+  const same = link.createDirectory();
+  assert.equal(fake.calls('creerAnnuaire').length, 1, 'deux demandes en même temps : un seul appel');
+  assert.deepEqual(fake.calls('creerAnnuaire')[0].args, {});
+  fake.replyTo('creerAnnuaire', { cree: true, autre: 'pas gardé' });
+  assert.deepEqual(await asked, { cree: true });
+  assert.deepEqual(await same, { cree: true });
+  for (const [reply, expected] of [[{ cree: false, raison: 'annule' }, 'annule'], [{ cree: false, raison: 'existe' }, 'existe'], [{ cree: false, raison: 'ecriture' }, 'ecriture'],
+    [{ cree: false, raison: 'acces' }, 'acces'], [{ cree: false, raison: 'inventee' }, 'inconnue'], [{ cree: false }, 'inconnue'], ['pas un objet', 'inconnue'], [null, 'inconnue']]) {
+    const call = link.createDirectory();
+    fake.replyTo('creerAnnuaire', reply);
+    assert.deepEqual(await call, { cree: false, raison: expected }, JSON.stringify(reply));
+  }
+  const old = link.createDirectory();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('creerAnnuaire').at(-1).id, code: 'GFS_INCONNU', message: 'L\'appel « creerAnnuaire » est inconnu de GFS.' });
+  await assert.rejects(old, error => error.code === 'GFS_INCONNU', 'un GFS d\'avant : l\'app le sait par le rejet');
+  const seule = gfs({ search: '?language=fr' });
+  const alone = createGfsLink({ host: seule.host });
+  await alone.ready;
+  await assert.rejects(alone.createDirectory(), /GFS absent/);
+  assert.equal(seule.sent.length, 0);
+});
+
 test('le rôle du contexte (5.2, point 8) : { proprietaire, responsableDe } ; un GFS qui n\'en dit rien, ou une forme inconnue, vaut « on ne sait pas »', async () => {
   const proved = await hosted({ ...CONTEXT, role: { proprietaire: true, responsableDe: ['espace-rh', '', 3], autre: 'pas gardé' } });
   assert.deepEqual(proved.link.context().role, { proprietaire: true, responsableDe: ['espace-rh'] });

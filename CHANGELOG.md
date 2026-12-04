@@ -2,6 +2,15 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.47.0 : créer l'annuaire depuis l'app, et la règle « jamais d'impasse » (décision du porteur de GFS, 04/12/2026)
+
+Le porteur, devant une fenêtre de GFS qui disait « Aucun annuaire à lire dans ce document » sans aucun bouton : « Jamais d'impasse pour l'utilisateur. Toujours un bouton pour le rediriger entre les apps quand il y a besoin. »
+
+- **`GfsLink.createDirectory()`** : enveloppe l'appel `creerAnnuaire` (contrats de GFS 5.4, point 19) ; ouvre « Nouvel annuaire » de GFS par-dessus l'app et rend `{ cree: true }` ou `{ cree: false, raison }` (`acces`, `existe`, `ecriture`, `annule`, `inconnue`) ; `GFS_INCONNU` chez un GFS d'avant, `GFS absent` hors de GFS. C'est le geste que la 009 de Calendrier+ lui demandait d'écrire comme correctif 0009 : **GFS l'a posé lui-même**, l'app n'écrit pas ce correctif.
+- **`normalizeCreated`** (`js/person-message.js`) : la forme de la réponse, lue avec méfiance, comme `normalizeDirectories` ; la raison est fermée.
+- **README** : la section « Jamais d'impasse » (le tableau des boutons : quel appel pour quel manque) ; la règle 17 du guide des apps de GFS et ses contrats 1.6 la disent en entier.
+- **Essais** : un dans `test/gfs-link.test.mjs` ; ce que GFS fait de l'appel se mesure dans son labo (`run-creer-annuaire.mjs`, `run-choisir-sans-impasse.mjs`).
+
 ## 0.46.0 : les lieux du document, pour une colonne Référence (décision du porteur de GFS, 04/12/2026)
 
 Le porteur de GFS veut un annuaire des lieux relié à Calendrier+ (carte « Tout, avec « libre / occupée » », 04/12) : une réunion se tient dans une salle de la table des lieux, pas dans un texte retapé. Contrats de GFS 5.4, point 21 ; même mécanique que `directories()` (0.38.0). Tout est additif.

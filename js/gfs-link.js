@@ -20,6 +20,7 @@
 //   GfsLink.choose({ types, apps?, titre? })     // la personne désigne un fichier d'une autre app dans l'explorateur de GFS : { app, id, nom, type }, ou null si elle annule (5.4, point 2)
 //   GfsLink.choosePerson({ titre? })             // la personne désigne une personne de l'annuaire du document, dans une fenêtre de GFS : { nom, email, titre, telephone, annuaire } (des textes), ou null si elle annule (5.4, point 16) ; l'app doit déclarer `actions.personnes.choisir`
 //   GfsLink.directories()                        // les annuaires du document que l'app peut viser par une colonne Référence : [{ nom, table, colonneNom }] (5.4, point 17) ; `choosePerson` rend alors aussi { table, ligne }, ou null et null
+//   GfsLink.createDirectory()                    // le document n'a aucun annuaire : GFS ouvre sa fenêtre « Nouvel annuaire » par-dessus l'app, la personne règle et accepte ; { cree: true }, ou { cree: false, raison } (`acces`, `existe`, `ecriture`, `annule`) (5.4, point 19) ; le bouton « Créer un annuaire » d'une app qui n'a pas d'annuaire à montrer
 //   GfsLink.places()                             // les tables de lieux du document que l'app peut viser par une colonne Référence : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }] (5.4, point 21) ; `actions.lieux.reference`
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
@@ -58,7 +59,7 @@ import { once } from './once.js';
 import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
-import { normalizeChosenPerson, normalizeDirectories, normalizePerson, normalizePlaces, normalizeRole } from './person-message.js';
+import { normalizeChosenPerson, normalizeCreated, normalizeDirectories, normalizePerson, normalizePlaces, normalizeRole } from './person-message.js';
 import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
@@ -405,13 +406,7 @@ function hideBar(link, hidden) {
 // `extensions` suit si elle en a activé une. Deux clics pendant que la fenêtre est ouverte ne posent qu'une demande.
 function install(link, extension) {
   if (!link.hosted) return Promise.reject(new Error('GFS absent'));
-  if (!link.installing.has(extension)) {
-    const request = call(link, 'installer', { extension }).then(data => normalizeExtensions(isObject(data) ? data.actives : null));
-    const settled = () => link.installing.delete(extension);
-    link.installing.set(extension, request);
-    request.then(settled, settled);
-  }
-  return link.installing.get(extension);
+  return shared(link, `installer:${extension}`, () => call(link, 'installer', { extension }).then(data => normalizeExtensions(isObject(data) ? data.actives : null)));
 }
 
 const failure = (message, code) => Promise.reject(Object.assign(new Error(message), { code }));
@@ -450,18 +445,19 @@ function choosePerson(link, request) {
     'Un choix de personne est déjà en cours');
 }
 
+// Un appel sans argument, dont la réponse est lue avec méfiance ; la même demande en même temps rend la même promesse (`annuaires`, `lieux`, `creerAnnuaire`).
+const askShared = (link, name, normalize) => (link.hosted ? shared(link, `${name}:`, () => call(link, name, {}).then(normalize)) : Promise.reject(new Error('GFS absent')));
+
 // Les annuaires du document que l'app peut viser par une colonne Référence (5.4, point 17) : [{ nom, table, colonneNom }]. L'app doit déclarer `actions.personnes.reference` (sinon `GFS_REFUSE` ; un GFS d'avant
 // rejette `GFS_INCONNU` : l'app garde alors son nom en texte). Seuls les annuaires principaux que la personne et l'app lisent ; la même demande en même temps rend la même promesse.
-function directories(link) {
-  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
-  return shared(link, 'annuaires:', () => call(link, 'annuaires', {}).then(normalizeDirectories));
-}
+function directories(link) { return askShared(link, 'annuaires', normalizeDirectories); }
 
 // Les tables de lieux du document, pour une colonne Référence (5.4, point 21) : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }] ; `actions.lieux.reference` (sinon `GFS_REFUSE`, `GFS_INCONNU` d'avant).
-function places(link) {
-  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
-  return shared(link, 'lieux:', () => call(link, 'lieux', {}).then(normalizePlaces));
-}
+function places(link) { return askShared(link, 'lieux', normalizePlaces); }
+
+// Ouvre « Nouvel annuaire » de GFS par-dessus l'app, quand le document n'a aucun annuaire (5.4, point 19) : { cree: true }, ou { cree: false, raison } (`acces`, `existe`, `ecriture`, `annule`, `inconnue`) ;
+// `GFS_INCONNU` chez un GFS d'avant. C'est le bouton « Créer un annuaire » de l'app : jamais une impasse (règle 17 du guide des apps de GFS).
+function createDirectory(link) { return askShared(link, 'creerAnnuaire', normalizeCreated); }
 
 // Demande à GFS d'ouvrir le fichier que désigne la clé { app, id, type } (5.4, point 7). Rend `true` quand l'app l'a ouvert, `false` quand la personne a annulé dans l'app. Si l'app visée n'est pas
 // celle-ci, elle prend sa place (une seule app à la fois) : la promesse ne se règle pas. Un fichier disparu rejette avec `GFS_INTROUVABLE`, une app que la personne ne débloque pas avec `GFS_ANNULE`.
@@ -531,7 +527,7 @@ function newLink(host) {
     host, contract, hosted: contract !== null, hostOrigin: null, known: false, nextId: 1,
     context: null, opening: null, language: null, bar: null, identity: null, ambiance: null, correcteurs: normalizeCorrecteurs(null), storage: null, extensions: [], libraries: new Map(), natives: new Map(), secours: new Map(),
     listeners: { language: new Set(), bar: new Set(), identity: new Set(), ambiance: new Set(), correcteurs: new Set(), extensions: new Set() },
-    pending: new Map(), installing: new Map(), linking: new Map(), openHandler: null, earlyOpens: [], closeHandler: null, stayHandler: null, deleteHandler: null, copyHandler: null, fabriqueHandler: null, earlyFabrications: [],
+    pending: new Map(), linking: new Map(), openHandler: null, earlyOpens: [], closeHandler: null, stayHandler: null, deleteHandler: null, copyHandler: null, fabriqueHandler: null, earlyFabrications: [],
   };
 }
 
@@ -574,6 +570,7 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     choosePerson: request => choosePerson(link, request),
     directories: () => directories(link),
     places: () => places(link),
+    createDirectory: () => createDirectory(link),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     fabriquer: request => fabricate(link, request),
