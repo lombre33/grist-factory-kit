@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.43.0 : la marque blanche (décision du porteur de GFS, 04/12/2026)
+
+Le porteur : « tout disparaît, sauf la licence, rien n'est mis à la place ». Le réglage est un paramètre de l'adresse du widget, `marque=0` ; GFS le recopie dans l'adresse du cadre de chaque app, une app seule le lit dans la sienne. Tout est additif : une app qui n'appelle rien ne change pas.
+
+- **`whiteLabel(search)`** (`js/host.js`) : vrai quand l'adresse dit `marque=0` (aucune autre forme : ni `marque`, ni `marque=1`, ni `marque=blanche`).
+- **`Marque`** (`js/marque.js`, neuf) : `Marque.start()` une fois au démarrage de l'app, avant d'afficher ; `Marque.on` ensuite. Quand la marque est retirée : `data-marque="blanche"` sur `<html>`, chaque élément qui porte `data-sans-marque` est retiré (logo, icône d'onglet, ligne de Crédits écrite dans la page), « · Grist Factory » part du titre de la page. Les textes écrits par script, le nom du thème « Grist Factory » et la signature des fichiers exportés sont à l'app, qui regarde `Marque.on` et ne met rien à la place ; la licence reste.
+- **Essais** : `test/marque.test.mjs` (6) ; ce que Grist fait de l'adresse et ce que GFS donne au cadre d'une app se mesure dans le labo de GFS (`run-marque-adresse.mjs`, `run-marque-apps.mjs`).
+
 ## 0.42.0 : « toujours enregistré », le moteur de la règle 16 (décision du porteur, 03/12/2026)
 
 Un texte tapé dans un « Nouveau » jamais enregistré a été perdu (Publipostage+ n'écrit son fichier qu'au premier « Enregistrer » nommé ; la page a été reconstruite). Le porteur : « on est cloud : dès que la personne fait une action, on enregistre, toujours, quitte à avoir des fichiers temporaires ; ça doit être dans le kit pour toutes les apps ». Tout est additif : une app qui ne charge pas `js/autosave.js` ne voit rien changer.

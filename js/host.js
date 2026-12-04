@@ -14,3 +14,9 @@ export function hostCopies(search) {
   return (new URLSearchParams(search || '').get('copie') || '').split(',').filter(id => /^[a-z][a-z0-9_-]{0,63}$/.test(id));
 }
 
+
+// La marque blanche (décision du porteur de GFS, 04/12) : `marque=0` à la fin de l'adresse du widget retire le logo et le nom de Grist Factory (la licence reste). Seule, l'app le lit dans
+// sa propre adresse ; dans GFS, dans celle de son cadre (GFS recopie le paramètre, contrats de GFS 1.3 point 3). Vrai seulement pour la valeur `0`, comme `live=0` et `grille=0` de GFS.
+export function whiteLabel(search) {
+  return new URLSearchParams(search || '').get('marque') === '0';
+}

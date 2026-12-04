@@ -223,6 +223,24 @@ import { createCorrecteurs } from './kit/js/correcteurs-pose.js';
 const correcteurs = createCorrecteurs({ link: monLien }).start();
 ```
 
+## La marque blanche
+
+Le porteur de GFS veut pouvoir retirer le logo et le nom de Grist Factory (décision du 04/12 : « tout disparaît, sauf la licence, rien n'est mis à la place »). Le réglage est **dans l'adresse du widget** : `?marque=0` à la fin de l'adresse que la personne met dans le champ « Widget URL » de Grist. Grist ajoute ses paramètres après ceux de la personne, sans rien retirer (mesuré dans un vrai Grist, faits vérifiés de GFS 247). GFS le lit dans sa propre adresse et le **recopie dans l'adresse du cadre de chaque app** (comme `copie=`, contrats de GFS 1.3 point 3) ; une app seule le lit dans la sienne. Aucun message de GFS : le réglage est fixé au chargement.
+
+```js
+import { Marque } from './kit/js/marque.js';
+import { whiteLabel } from './kit/js/host.js';
+
+const blanche = Marque.start();   // une fois, au démarrage de l'app (le module d'entrée), avant d'afficher ; deux appels rendent la même réponse
+Marque.on;                        // la même réponse, pour ce que l'app dessine plus tard
+whiteLabel(location.search);      // la lecture seule, sans toucher à la page (une app qui a son propre démarrage)
+```
+
+- **Ce que la pose fait** : `data-marque="blanche"` sur `<html>` (une feuille d'app peut s'en servir pour reprendre la place d'un logo), retire chaque élément qui porte **`data-sans-marque`** (le logo, l'icône d'onglet `<link rel="icon">`, une ligne de Crédits écrite dans la page), retire de `document.title` le suffixe « · Grist Factory ».
+- **Ce qu'elle ne fait pas** : les textes que l'app écrit par script (ses Crédits dessinés en JavaScript), le nom de son thème « Grist Factory », ce qu'elle signe dans ses fichiers exportés. L'app regarde `Marque.on` et ne met **rien à la place**. **La licence reste** : la ligne « Licence : GNU GPL v3.0 » et son lien ne sont jamais marqués.
+- **Ce n'est pas un verrou** : la personne qui peut changer l'adresse peut retirer le paramètre.
+- **Sans le paramètre, rien ne change** : l'adresse d'aujourd'hui, la page d'aujourd'hui.
+
 ## Le calendrier
 
 Un calendrier que Tuesday et Calendar+ montent chacun chez eux : un mois, une semaine, un jour, une année, une liste ou un Gantt, des événements qui s'étendent sur plusieurs jours ou ont une heure, le glisser-déposer pour changer le jour ou l'heure, un plateau « Sans date », une saisie rapide du titre. Écrit dans le dépôt de Calendar+ (`grist-widget-calendar-plus`), rangé ici par GFS : une app qui n'en veut pas ne le charge pas, et rien d'autre dans `js/` ne l'importe.
@@ -358,7 +376,8 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | `js/names-update/window.js`, `strings.js` | La fenêtre bloquante (base du kit) et ses textes `kit.names.*` ; ajoutés aux textes du kit au chargement de la fenêtre. |
 | `outils/bibliotheques.mjs` | L'outil des bibliothèques d'une app (ci-dessus) ; `outils/bibliotheques/` : `app.mjs` (la liste, le catalogue, la politique), `carte.mjs` (la carte d'importation), `empreintes.mjs` (les empreintes du code), `miroir.mjs` (le miroir des essais), `copies.mjs` (la copie figée d'une fonction, rangée dans l'app), `primitives.mjs` (l'empreinte, un fichier de paquet, la comparaison au CDN, que l'outil de GFS reprend). Un outil de développement : aucune page ne le charge. |
 | `js/autosave.js` | `Autosave` (`touch`, `flush`, `onState`, `state`, `dirty`, `stop`), `guardPage`, `provisionalName`, `UNTITLED` : le moteur de la règle « toujours enregistré » (ci-dessus). N'appelle jamais Grist. |
-| `js/host.js` | `hostContract(search)` : le contrat de GFS dans l'adresse du cadre (`gfs=<n>`), ou null seule. |
+| `js/host.js` | `hostContract(search)` : le contrat de GFS dans l'adresse du cadre (`gfs=<n>`), ou null seule ; `hostCopies(search)` ; `whiteLabel(search)` : vrai quand l'adresse dit `marque=0`. |
+| `js/marque.js` | `Marque` (`start`, `on`), `applyWhiteLabel` : la marque blanche posée sur la page (ci-dessus). |
 | `js/once.js` | Garde interne : un module du kit chargé par deux adresses est signalé dans la console. |
 
 Les textes du kit lui-même (« Annuler », « Valider », « Fermer », et ceux du sélecteur de couleur) sont les clés `kit.*` ; une app prend le préfixe de l'app pour les siennes.
@@ -381,7 +400,7 @@ Prévu au plan de GFS (cahier, 4.5), pas encore dans le kit, parce que le premie
 ## Contrôles
 
 ```sh
-npm test                    # les essais sous Node : traduction, jetons et contrastes, lien avec GFS, sélecteur de couleur, ambiance, calendrier, moteur de partage, outil des bibliothèques, hygiène du code
+npm test                    # les essais sous Node : traduction, jetons et contrastes, lien avec GFS, sélecteur de couleur, ambiance, calendrier, moteur de partage, outil des bibliothèques, hygiène du code, marque blanche
 npm run test:fuseaux        # les essais du calendrier sous trois fuseaux (Paris, Los Angeles, Auckland) : un changement d'heure ne décale jamais un jour
 npm run test:navigateur     # Chromium (Playwright), 700 × 400, souris et clavier, clair et sombre, français et anglais
 KIT_ONLY=couleur npm run test:navigateur   # seulement les essais dont le nom contient « couleur » (ou « calendrier »)
