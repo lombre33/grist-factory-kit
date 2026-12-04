@@ -36,7 +36,7 @@ const CONTEXT = {
   lectureSeule: false, acces: 'full', inconnu: 'pas gardé',
   langue: 'en', barre: { bord: 'gauche', epaisseur: 42, zone: { x: 0, y: 134, largeur: 42, hauteur: 132 } },
   stockage: { pp_theme: 'dark', 'clé avec espace': 'x', nombre: 3 },
-  identite: { email: ' Ana@Exemple.org ', nom: 'pas gardé' },
+  identite: { email: ' Ana@Exemple.org ', nom: ' Ana Martin ', inconnu: 'pas gardé' },
   extensions: ['edition', 'Pas-Un-Id'], bibliotheques: { tiptap: { src: 'https://cdn.example/t.js', integrite: 'sha384-abc' }, mauvaise: { src: 1 } },
   ouverture: { fichier: { id: 16, type: 'document' }, type: 'document', dossier: 'Stock', raison: 'explorateur' },
 };
@@ -101,7 +101,7 @@ test('hébergée : le contexte est demandé une fois, au cadre parent ; seuls se
   assert.equal(kept.acces, 'full');
   assert.equal(link.language(), 'en');
   assert.deepEqual(link.bar(), CONTEXT.barre);
-  assert.deepEqual(link.identity(), { email: 'Ana@Exemple.org' }, 'l\'adresse telle que Grist la donne (casse gardée, blancs de bord retirés), rien d\'autre');
+  assert.deepEqual(link.identity(), { email: 'Ana@Exemple.org', nom: 'Ana Martin' }, 'l\'adresse telle que Grist la donne (casse gardée, blancs de bord retirés) et le nom, rien d\'autre');
   assert.deepEqual(link.extensions(), ['edition']);
   assert.deepEqual(link.library('tiptap'), { src: 'https://cdn.example/t.js', integrite: 'sha384-abc', forme: 'script' });
   assert.equal(link.library('mauvaise'), null);
@@ -968,6 +968,20 @@ test('identité : le contexte la donne, l\'événement la change une fois par vr
   event({ identite: { email: 'cleo@exemple.org' } });
   assert.deepEqual(seen, [{ email: 'ana@exemple.org' }, null, { email: 'ben@exemple.org' }, null], 'un abonné par vrai changement, la copie de chaque valeur');
   assert.deepEqual(link.identity(), { email: 'cleo@exemple.org' }, 'le lien garde la dernière, même désabonné');
+});
+
+test('identité : le nom de la personne quand GFS le donne (sans chevrons, 120 caractères au plus) ; un nom vide ou qui n\'est pas un texte n\'est pas gardé', async () => {
+  const { link } = await hosted({ ...CONTEXT, identite: { email: 'ana@exemple.org', nom: ' Ana <Martin> ' } });
+  assert.deepEqual(link.identity(), { email: 'ana@exemple.org', nom: 'Ana Martin' }, 'Calendar+ écrit « Nom <adresse> » : un chevron dans le nom casserait la forme');
+  const { fake, link: other } = await hosted({ ...CONTEXT, identite: { email: 'ana@exemple.org', nom: 'x'.repeat(200) } });
+  assert.equal(other.identity().nom.length, 120);
+  const seen = [];
+  other.onIdentity(value => seen.push(value));
+  const event = data => fake.deliver({ gfs: 0, type: 'evenement', nom: 'identite', data });
+  event({ identite: { email: 'ana@exemple.org', nom: '   ' } });
+  event({ identite: { email: 'ana@exemple.org', nom: 3 } });
+  event({ identite: { email: 'ana@exemple.org', nom: 'Ana' } });
+  assert.deepEqual(seen, [{ email: 'ana@exemple.org' }, { email: 'ana@exemple.org', nom: 'Ana' }], 'un nom vide ou non texte : l\'adresse seule, un seul changement');
 });
 
 test('identité : le contexte d\'un GFS d\'avant (sans `identite`) et l\'app seule la laissent à null', async () => {

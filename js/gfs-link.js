@@ -10,7 +10,7 @@
 //   GfsLink.language(), GfsLink.onLanguage(fn)   // 'fr' ou 'en' : la langue de GFS qui vaut (un seul choix pour GFS et ses apps, 5.2 point 6)
 //   GfsLink.bar(), GfsLink.onBar(fn)             // { bord, epaisseur, zone } : ce que la barre de GFS recouvre et que l'app laisse libre, ou null (5.2 point 7)
 //   GfsLink.hideBar(true | false)                // l'app demande à ne pas avoir la barre (un diaporama plein cadre), puis la rend
-//   GfsLink.identity(), GfsLink.onIdentity(fn)   // { email } : l'adresse e-mail de la personne, que GFS ne donne qu'à l'app qui l'a déclarée (`permissions.identite`), ou null (5.2 point 9)
+//   GfsLink.identity(), GfsLink.onIdentity(fn)   // { email, nom? } : l'adresse e-mail de la personne (et son nom quand GFS le donne), que GFS ne donne qu'à l'app qui l'a déclarée (`permissions.identite`), ou null (5.2 point 9)
 //   GfsLink.ambiance(), GfsLink.onAmbiance(fn)   // l'ambiance et la couleur que la personne a choisies pour GFS et ses apps (js/ambiance-message.js), ou null : rien n'est choisi (5.2 point 10) ; js/ambiance.js la pose
 //   GfsLink.correcteurs(), GfsLink.onCorrecteurs(fn)   // { coupes } : la personne a coupé les correcteurs du navigateur (LanguageTool) dans les apps par le bouton de la barre de GFS (5.2 point 13) ; js/correcteurs.js pose la marque
 //   GfsLink.storageGet(clé), GfsLink.storageSet(clé, texte | null)   // les choix de la personne : chez GFS (le cadre n'a pas de stockage à lui, 5.3), dans le navigateur seule
@@ -125,11 +125,12 @@ function normalizeBar(raw) {
   return depth === null || Object.values(zone).includes(null) ? null : { bord: raw.bord, epaisseur: depth, zone };
 }
 
-// `identite` du contexte ou de l'événement (5.2, point 9) : { email }, l'adresse telle que Grist la donne (la casse est gardée). null quand ce n'est pas une adresse : l'app fait alors comme seule,
-// plutôt que de croire une forme inconnue.
+// `identite` du contexte ou de l'événement (5.2, point 9) : { email, nom? }, l'adresse telle que Grist la donne (la casse est gardée) et le nom de la personne quand GFS le donne (sans
+// chevrons, 120 caractères au plus). null quand ce n'est pas une adresse : l'app fait alors comme seule, plutôt que de croire une forme inconnue.
 function normalizeIdentity(raw) {
   const email = isObject(raw) && typeof raw.email === 'string' ? raw.email.trim() : '';
-  return /^[^@\s]+@[^@\s]+$/.test(email) ? { email } : null;
+  const nom = isObject(raw) && typeof raw.nom === 'string' ? raw.nom.replace(/[<>]/g, '').trim().slice(0, 120) : '';
+  return /^[^@\s]+@[^@\s]+$/.test(email) ? { email, ...(nom ? { nom } : {}) } : null;
 }
 
 // `stockage` du contexte (5.3, point 1) : l'espace de cette app chez GFS, une Map clé -> texte. Une clé hors de la règle ou une valeur qui n'est pas un texte n'est pas gardée ; null quand ce

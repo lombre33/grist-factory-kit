@@ -6,6 +6,7 @@ Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au ki
 
 - **`GfsLink.origins()`** : l'appel `origines` (contrats 5.4, point 18), que le courtier de GFS sert déjà (`js/broker/file-origins.js`). Rend `{ partage, fichiers: [{ id, type, origine, espace?, droit }] }` nettoyés, ou `{ partage: false, fichiers: null, raison }` ; un GFS d'avant rejette `GFS_INCONNU`, l'app seule rejette `GFS absent`. La même demande en même temps rend la même promesse ; rien n'est gardé. Calendar+ en tire le rôle de la personne dans l'agenda ouvert (administration, contributeur, visiteur) et grise ce qu'elle ne peut pas régler.
 - **Essais** : `test/gfs-link.test.mjs` (un essai de plus).
+- **`GfsLink.identity()` garde le nom** (correctif 0010 de Calendar+) : `{ email, nom? }`, le nom de la personne quand GFS le donne dans `identite` (sans chevrons, 120 caractères au plus) ; sans lui, rien ne change. Calendar+ écrit « Nom <adresse> » dans « Créé par » et « Mis à la corbeille par » des événements d'un agenda (demande du porteur du 04/12) ; le courtier de GFS a à mettre `nom` dans `identite`. Essai de plus dans `test/gfs-link.test.mjs`.
 
 ## 0.50.0 : le module graphique de Grist-BI est rangé au kit (demande de Grist-BI, consigne 040 ; décision du porteur de GFS, 09/12/2026 : Plotly s'en va)
 
