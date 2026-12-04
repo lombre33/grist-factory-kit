@@ -2,6 +2,15 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.44.0 : le nom de la suite à un seul endroit (décision du porteur de GFS, 04/12/2026)
+
+Le porteur : « GFS sera peut-être renommé dans tous les cas : une variable présente à un seul endroit ; en marque blanche, rien quand on peut, sinon les apps par leur nom, par exemple « Explorateur+ » pour la vue de l'explorateur avec la gestion de l'app store ». Aucune phrase n'écrit plus « GFS » ni « Grist Factory Suite » : elle écrit `{nom.gfs}` ou `{nom.suite}`.
+
+- **`js/noms.js`** (neuf) : `NOMS` (le seul endroit : `marque` « Grist Factory », `suite` « Grist Factory Suite », `gfs` « GFS », `site` « grist-factory.fr »), `NOMS_MARQUE_BLANCHE` (« Explorateur+ » / « Explorer+ » ; marque et site vides), `namesFor`, `fillNames` (élision : « d’Explorateur+ », « qu’Explorateur+ »), `Noms.fill(texte, lang)` et `Noms.of(lang)` pour une app qui a son propre moteur de traduction.
+- **`I18n.t`** : met les noms **sur le modèle d'abord**, puis les variables (le nom d'un document qui s'écrirait `{nom.gfs}` n'est pas relu). `createI18n({ white })` donne la marque blanche à un essai ; sinon elle est lue une fois dans l'adresse (`marque=0`).
+- **Pour une app** : remplacer dans ses phrases « GFS » par `{nom.gfs}` et « Grist Factory Suite » par `{nom.suite}` ; `{nom.marque}` et `{nom.site}` seulement sur une ligne que `Marque.on` retire. Ne change pas un identifiant (`GFS_*`, `gfs.json`, `gfs=`).
+- **Essais** : `test/noms.test.mjs` (7).
+
 ## 0.43.0 : la marque blanche (décision du porteur de GFS, 04/12/2026)
 
 Le porteur : « tout disparaît, sauf la licence, rien n'est mis à la place ». Le réglage est un paramètre de l'adresse du widget, `marque=0` ; GFS le recopie dans l'adresse du cadre de chaque app, une app seule le lit dans la sienne. Tout est additif : une app qui n'appelle rien ne change pas.

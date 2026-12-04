@@ -9,7 +9,8 @@
 // quand il n'en propose aucune des deux, le français quand il ne dit rien. Dans GFS, l'app suit ensuite `contexte.langue` et l'événement `langue` par `setLanguage`.
 // Les clés du kit commencent par `kit.` ; celles d'une app prennent le préfixe de l'app.
 import { once } from './once.js';
-import { hostContract } from './host.js';
+import { hostContract, whiteLabel } from './host.js';
+import { namesFor, fillNames } from './noms.js';
 import { COLOR_STRINGS } from './color-strings.js';
 
 once('i18n', import.meta.url);
@@ -103,13 +104,19 @@ function translateNodes(root, t) {
   for (const [from, to] of ATTRIBUTES) root.querySelectorAll(`[${from}]`).forEach(el => el.setAttribute(to, t(el.getAttribute(from))));
 }
 
-export function createI18n({ strings = {}, language = 'fr' } = {}) {
+export function createI18n({ strings = {}, language = 'fr', white } = {}) {
   const entries = new Map();
   const listeners = [];
   const warned = new Set();
   let current = supported(language) || 'fr';
   let rules = new Intl.PluralRules(current);
   let storageKey = null;
+  // Les noms de la suite (js/noms.js) : `{nom.gfs}`, `{nom.suite}`, `{nom.marque}`, `{nom.site}` dans un texte. La marque blanche est lue une fois dans l'adresse de la page, sauf si l'essai la donne (`white`).
+  let isWhite = typeof white === 'boolean' ? white : null;
+  const names = () => {
+    if (isWhite === null) isWhite = whiteLabel(globalThis.location ? location.search : '');
+    return namesFor({ whiteLabel: isWhite, lang: current });
+  };
 
   const warnOnce = message => {
     if (warned.has(message)) return;
@@ -130,6 +137,8 @@ export function createI18n({ strings = {}, language = 'fr' } = {}) {
     if (!entry) { warnOnce(`clé inconnue : ${key}`); return key; }
     let text = entry[current];
     if (typeof text !== 'string') { warnOnce(`traduction « ${current} » manquante pour « ${key} » (repli sur le français)`); text = entry.fr; }
+    // Les noms d'abord, sur le modèle : le texte d'une variable (un nom de document qui s'écrirait `{nom.gfs}`) n'est jamais relu.
+    text = fillNames(text, names(), current);
     return vars ? fill(text, vars, rules) : text;
   }
 

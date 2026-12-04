@@ -241,6 +241,24 @@ whiteLabel(location.search);      // la lecture seule, sans toucher à la page (
 - **Ce n'est pas un verrou** : la personne qui peut changer l'adresse peut retirer le paramètre.
 - **Sans le paramètre, rien ne change** : l'adresse d'aujourd'hui, la page d'aujourd'hui.
 
+## Le nom de la suite, à un seul endroit
+
+Décision du porteur de GFS (04/12/2026) : « GFS sera peut-être renommé : une variable présente à un seul endroit ». **Aucune phrase d'une app ou de GFS n'écrit « GFS » ni « Grist Factory Suite »** : elle écrit un nom à mettre, et `js/noms.js` (le seul endroit : `NOMS`) donne le mot.
+
+```js
+// dans les textes de l'app (ils passent par I18n.t du kit) :
+I18n.add({ 'pdf.needsGfs': { fr: 'Ranger les PDF dans {nom.gfs} demande {nom.suite}.', en: 'Filing PDFs in {nom.gfs} needs {nom.suite}.' } });
+// une app qui a son propre moteur de traduction :
+import { Noms } from './kit/js/noms.js';
+const text = Noms.fill(ownText, 'fr');   // met les noms d'après l'adresse de la page (marque=0 ou non)
+```
+
+- **Les quatre noms** : `{nom.gfs}` (« GFS »), `{nom.suite}` (« Grist Factory Suite »), `{nom.marque}` (« Grist Factory »), `{nom.site}` (« grist-factory.fr »). Le point évite toute rencontre avec une variable de l'app (Publipostage+ a déjà `{site}`). Les noms sont mis **sur le modèle d'abord**, puis les variables : un nom de document qui s'écrirait `{nom.gfs}` n'est jamais relu.
+- **Renommer la suite** : changer `NOMS` (`js/noms.js`) ; chaque dépôt avance sa référence du kit. **Pas un identifiant** : les tables `GFS_*` des documents, `gfs.json`, le paramètre `gfs=`, les clés `gfs.` des réglages, les codes `GFS_*` des erreurs sont des données et un protocole, pas des noms lus par la personne ; les renommer est une migration, à décider à part.
+- **En marque blanche** (`marque=0`, section précédente) : `{nom.gfs}` et `{nom.suite}` disent « Explorateur+ » (« Explorer+ » en anglais), l'explorateur et la gestion des apps ; `{nom.marque}` et `{nom.site}` ne disent rien : **ne les mets que sur une ligne que `Marque.on` retire**. Rien d'autre n'est lu à la place.
+- **Élision** : en français, « de {nom.gfs} » devient « d’Explorateur+ » (et « que », « lorsque », « puisque », « jusque », « quoique » : « qu’Explorateur+ ») ; avec « GFS » ou « Grist Factory », rien ne change.
+- **Fait par `I18n.t`** : sans rien d'autre à appeler, tout texte passé par le moteur du kit reçoit les noms ; `createI18n({ ..., white })` donne la marque blanche à un essai (sinon, lue une fois dans l'adresse de la page).
+
 ## Le calendrier
 
 Un calendrier que Tuesday et Calendar+ montent chacun chez eux : un mois, une semaine, un jour, une année, une liste ou un Gantt, des événements qui s'étendent sur plusieurs jours ou ont une heure, le glisser-déposer pour changer le jour ou l'heure, un plateau « Sans date », une saisie rapide du titre. Écrit dans le dépôt de Calendar+ (`grist-widget-calendar-plus`), rangé ici par GFS : une app qui n'en veut pas ne le charge pas, et rien d'autre dans `js/` ne l'importe.
@@ -378,6 +396,7 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | `js/autosave.js` | `Autosave` (`touch`, `flush`, `onState`, `state`, `dirty`, `stop`), `guardPage`, `provisionalName`, `UNTITLED` : le moteur de la règle « toujours enregistré » (ci-dessus). N'appelle jamais Grist. |
 | `js/host.js` | `hostContract(search)` : le contrat de GFS dans l'adresse du cadre (`gfs=<n>`), ou null seule ; `hostCopies(search)` ; `whiteLabel(search)` : vrai quand l'adresse dit `marque=0`. |
 | `js/marque.js` | `Marque` (`start`, `on`), `applyWhiteLabel` : la marque blanche posée sur la page (ci-dessus). |
+| `js/noms.js` | `NOMS`, `NOMS_MARQUE_BLANCHE`, `namesFor`, `fillNames`, `Noms` : le nom de la suite à un seul endroit, `{nom.gfs}` dans les phrases, « Explorateur+ » en marque blanche (ci-dessus). |
 | `js/once.js` | Garde interne : un module du kit chargé par deux adresses est signalé dans la console. |
 
 Les textes du kit lui-même (« Annuler », « Valider », « Fermer », et ceux du sélecteur de couleur) sont les clés `kit.*` ; une app prend le préfixe de l'app pour les siennes.
