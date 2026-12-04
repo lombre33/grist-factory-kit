@@ -2,6 +2,11 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## Prochaine version : `GfsLink.origins()` (correctif 0009 de Calendar+, consigne 008 de GFS)
+
+- **`GfsLink.origins()`** : l'appel `origines` (contrats 5.4, point 18), que le courtier de GFS sert déjà (`js/broker/file-origins.js`). Rend `{ partage, fichiers: [{ id, type, origine, espace?, droit }] }` nettoyés, ou `{ partage: false, fichiers: null, raison }` ; un GFS d'avant rejette `GFS_INCONNU`, l'app seule rejette `GFS absent`. La même demande en même temps rend la même promesse ; rien n'est gardé. Calendar+ en tire le rôle de la personne dans l'agenda ouvert (administration, contributeur, visiteur) et grise ce qu'elle ne peut pas régler.
+- **Essais** : `test/gfs-link.test.mjs` (un essai de plus).
+
 ## 0.50.0 : le module graphique de Grist-BI est rangé au kit (demande de Grist-BI, consigne 040 ; décision du porteur de GFS, 09/12/2026 : Plotly s'en va)
 
 Grist-BI a écrit le module dans son dépôt (`js/graphique/`, `css/graphique.css`) et demandé qu'on le range ici, comme le calendrier : Publipostage+ le prend à la place de Plotly. Rien ne change pour une app qui ne l'importe pas.

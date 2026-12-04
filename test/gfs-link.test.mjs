@@ -628,6 +628,34 @@ test('createDirectory (5.4, point 19) : l\'appel `creerAnnuaire` rend { cree: tr
   assert.equal(seule.sent.length, 0);
 });
 
+test('origins (5.4, point 18) : l\'appel `origines` rend { partage, fichiers } nettoyés ; GFS qui ne peut pas dire, un GFS d\'avant, l\'app seule', async () => {
+  const { fake, link } = await hosted();
+  const asked = link.origins();
+  const same = link.origins();
+  assert.equal(fake.calls('origines').length, 1, 'deux demandes en même temps : un seul appel');
+  assert.deepEqual(fake.calls('origines')[0].args, {});
+  fake.replyTo('origines', { partage: true, fichiers: [{ id: 7, type: 'agenda', origine: 'partage', droit: 'lecture', autre: 1 }, { id: '8', type: ' agenda ', origine: 'espace', espace: 'RH', droit: 'admin' },
+    { id: 9 }, { type: 'agenda' }, null, 'x', { id: 10, type: 'agenda', origine: 'moi', espace: ' ', droit: 'ecriture' }] });
+  const expected = { partage: true, fichiers: [{ id: 7, type: 'agenda', origine: 'partage', droit: 'lecture' }, { id: '8', type: 'agenda', origine: 'espace', droit: 'admin', espace: 'RH' },
+    { id: 10, type: 'agenda', origine: 'moi', droit: 'ecriture' }] };
+  assert.deepEqual(await asked, expected);
+  assert.deepEqual(await same, expected);
+  const cannot = link.origins();
+  fake.replyTo('origines', { partage: false, fichiers: null, raison: 'acces' });
+  assert.deepEqual(await cannot, { partage: false, fichiers: null, raison: 'acces' });
+  const odd = link.origins();
+  fake.replyTo('origines', 'pas un objet');
+  assert.deepEqual(await odd, { partage: false, fichiers: null, raison: 'inconnue' });
+  const old = link.origins();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('origines')[3].id, code: 'GFS_INCONNU', message: 'L\'appel « origines » est inconnu de GFS.' });
+  await assert.rejects(old, error => error.code === 'GFS_INCONNU', 'un GFS d\'avant : l\'app le sait par le rejet');
+  const seule = gfs({ search: '?language=fr' });
+  const alone = createGfsLink({ host: seule.host });
+  await alone.ready;
+  await assert.rejects(alone.origins(), /GFS absent/);
+  assert.equal(seule.sent.length, 0);
+});
+
 test('le rôle du contexte (5.2, point 8) : { proprietaire, responsableDe } ; un GFS qui n\'en dit rien, ou une forme inconnue, vaut « on ne sait pas »', async () => {
   const proved = await hosted({ ...CONTEXT, role: { proprietaire: true, responsableDe: ['espace-rh', '', 3], autre: 'pas gardé' } });
   assert.deepEqual(proved.link.context().role, { proprietaire: true, responsableDe: ['espace-rh'] });
