@@ -30,6 +30,13 @@ export function normalizeDirectories(raw) {
   return (Array.isArray(raw) ? raw : []).filter(entry => isObject(entry) && text(entry.table).trim() !== '').map(entry => ({ nom: text(entry.nom).trim(), table: text(entry.table).trim(),
     colonneNom: text(entry.colonneNom).trim() || null }));
 }
+// Les tables de lieux du document que GFS dit à l'app (5.4, point 21) : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }]. `table` : le nom de la table, qu'une colonne Référence vise ; les trois colonnes
+// sont celles que la table a (`Name`, `Use`, `Capacity` pour la table des lieux de GFS), `null` pour celle qu'elle n'a pas. Une entrée sans table n'est pas gardée ; ce qui n'est pas une liste vaut [].
+export function normalizePlaces(raw) {
+  const column = value => text(value).trim() || null;
+  return (Array.isArray(raw) ? raw : []).filter(entry => isObject(entry) && text(entry.table).trim() !== '').map(entry => ({ nom: text(entry.nom).trim(), table: text(entry.table).trim(),
+    colonneNom: column(entry.colonneNom), colonneUsage: column(entry.colonneUsage), colonneCapacite: column(entry.colonneCapacite) }));
+}
 // `role` du contexte (5.2, point 8) : { proprietaire, responsableDe }. `proprietaire` vaut true ou false quand GFS l'a prouvé, null sinon (GFS d'avant, preuve en cours, pas de réponse) ; `responsableDe` :
 // les clés d'espace (des textes). L'app s'en sert pour griser, jamais pour décider.
 export function normalizeRole(raw) {

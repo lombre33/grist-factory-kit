@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.46.0 : les lieux du document, pour une colonne Référence (décision du porteur de GFS, 04/12/2026)
+
+Le porteur de GFS veut un annuaire des lieux relié à Calendrier+ (carte « Tout, avec « libre / occupée » », 04/12) : une réunion se tient dans une salle de la table des lieux, pas dans un texte retapé. Contrats de GFS 5.4, point 21 ; même mécanique que `directories()` (0.38.0). Tout est additif.
+
+- **`GfsLink.places()`** : rend les tables de lieux du document que l'app peut viser par une colonne Référence, `[{ nom, table, colonneNom, colonneUsage, colonneCapacite }]` (`table` : le nom de la table ; les trois colonnes sont celles que la table a, `Name`, `Use` et `Capacity` pour la table des lieux de GFS, `null` pour une colonne absente). L'app déclare `actions.lieux.reference` dans son manifeste (sinon `GFS_REFUSE` ; un GFS d'avant rejette `GFS_INCONNU` : l'app garde son lieu en texte) ; GFS laisse alors passer la colonne d'aide `$colonne.colonne` de la Référence sans la capacité `formules`. La même demande en même temps rend la même promesse.
+- **`normalizePlaces`** (`js/person-message.js`) : la forme lue avec méfiance, comme `normalizeDirectories`.
+- **Essais** : un dans `test/gfs-link.test.mjs` ; ce que GFS rend se mesure dans le labo de GFS (`run-lieux.mjs`).
+
 ## 0.45.0 : demander un fichier à une autre app, ou en fabriquer un pour elle (décision du porteur de GFS, 04/12/2026)
 
 Calendrier+ veut ses exports en image (LinkedIn) et en PDF faits par Publipostage+, sans que la personne quitte l'agenda. Le porteur : « il faut que l'interopérabilité entre les apps, c'est le cœur de GFS » (carte « Tout, clic compris », 04/12). Contrats de GFS 5.4, point 20.

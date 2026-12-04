@@ -20,6 +20,7 @@
 //   GfsLink.choose({ types, apps?, titre? })     // la personne désigne un fichier d'une autre app dans l'explorateur de GFS : { app, id, nom, type }, ou null si elle annule (5.4, point 2)
 //   GfsLink.choosePerson({ titre? })             // la personne désigne une personne de l'annuaire du document, dans une fenêtre de GFS : { nom, email, titre, telephone, annuaire } (des textes), ou null si elle annule (5.4, point 16) ; l'app doit déclarer `actions.personnes.choisir`
 //   GfsLink.directories()                        // les annuaires du document que l'app peut viser par une colonne Référence : [{ nom, table, colonneNom }] (5.4, point 17) ; `choosePerson` rend alors aussi { table, ligne }, ou null et null
+//   GfsLink.places()                             // les tables de lieux du document que l'app peut viser par une colonne Référence : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }] (5.4, point 21) ; `actions.lieux.reference`
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
@@ -57,7 +58,7 @@ import { once } from './once.js';
 import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
-import { normalizeChosenPerson, normalizeDirectories, normalizePerson, normalizeRole } from './person-message.js';
+import { normalizeChosenPerson, normalizeDirectories, normalizePerson, normalizePlaces, normalizeRole } from './person-message.js';
 import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
@@ -456,6 +457,12 @@ function directories(link) {
   return shared(link, 'annuaires:', () => call(link, 'annuaires', {}).then(normalizeDirectories));
 }
 
+// Les tables de lieux du document, pour une colonne Référence (5.4, point 21) : [{ nom, table, colonneNom, colonneUsage, colonneCapacite }] ; `actions.lieux.reference` (sinon `GFS_REFUSE`, `GFS_INCONNU` d'avant).
+function places(link) {
+  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
+  return shared(link, 'lieux:', () => call(link, 'lieux', {}).then(normalizePlaces));
+}
+
 // Demande à GFS d'ouvrir le fichier que désigne la clé { app, id, type } (5.4, point 7). Rend `true` quand l'app l'a ouvert, `false` quand la personne a annulé dans l'app. Si l'app visée n'est pas
 // celle-ci, elle prend sa place (une seule app à la fois) : la promesse ne se règle pas. Un fichier disparu rejette avec `GFS_INTROUVABLE`, une app que la personne ne débloque pas avec `GFS_ANNULE`.
 function openFile(link, target) {
@@ -566,6 +573,7 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     choose: request => choose(link, request),
     choosePerson: request => choosePerson(link, request),
     directories: () => directories(link),
+    places: () => places(link),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     fabriquer: request => fabricate(link, request),
