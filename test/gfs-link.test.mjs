@@ -1064,3 +1064,91 @@ test('`supprimer` et `dupliquer` sans abonné reçoivent `GFS_INCONNU` ; se dés
   assert.equal(called, 0);
   assert.equal(fake.sent.length, before);
 });
+
+// ---------- `fabriquer` : demander un fichier à une autre app, cachée (contrats de GFS, 5.4 point 20) ----------
+
+const REQUEST = { app: 'publipostage', modele: 'agenda-linkedin-mois', format: 'png', table: 'Calendrier_Events', lignes: [3, 5, 8], periode: { du: '2026-12-01', au: '2026-12-31', libelle: 'Décembre 2026' }, nom: 'Agenda de décembre' };
+const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])], 'agenda.png', { type: 'image/png' });
+
+test('fabriquer : seule, sans GFS, la demande est rejetée sans rien envoyer', async () => {
+  await assert.rejects(GfsLink.fabriquer(REQUEST), /GFS absent/);
+});
+
+test('fabriquer : la demande part telle qu\'elle est écrite, la réponse est { fichier, nom, type, modele } et le fichier est un vrai File', async () => {
+  const { fake, link } = await hosted();
+  const asked = link.fabriquer({ ...REQUEST, inconnu: 'pas envoyé' });
+  assert.equal(fake.calls('fabriquer').length, 1);
+  assert.deepEqual(fake.calls('fabriquer')[0].args, REQUEST, 'seuls les champs du contrat partent, les lignes sont des numéros');
+  fake.replyTo('fabriquer', { fichier: png(), nom: 'Agenda de décembre.png', type: 'png', modele: { app: 'publipostage', id: 12, type: 'document', inconnu: 'pas gardé' }, autre: 'pas gardé' });
+  const made = await asked;
+  assert.ok(made.fichier instanceof File);
+  assert.equal(made.fichier.size, 8);
+  assert.deepEqual({ ...made, fichier: null }, { fichier: null, nom: 'Agenda de décembre.png', type: 'png', modele: { app: 'publipostage', id: '12', type: 'document' } });
+});
+
+test('fabriquer : sans période ni nom rien de plus ne part ; une réponse sans fichier le dit par `fichier: null`, un modèle mal formé vaut null', async () => {
+  const { fake, link } = await hosted();
+  const { periode, nom, ...short } = REQUEST;
+  const asked = link.fabriquer(short);
+  assert.deepEqual(fake.calls('fabriquer')[0].args, short);
+  fake.replyTo('fabriquer', { nom: 'x.png', type: 'png', modele: { app: 'publipostage', type: 'document' } });
+  assert.deepEqual(await asked, { fichier: null, nom: 'x.png', type: 'png', modele: null });
+});
+
+test('fabriquer : une forme hors contrat est refusée tout de suite par GFS_REFUSE, sans rien envoyer', async () => {
+  const { fake, link } = await hosted();
+  const before = fake.sent.length;
+  const bad = [
+    { ...REQUEST, app: '' }, { ...REQUEST, app: 'a b' }, { ...REQUEST, modele: '' }, { ...REQUEST, modele: 'x'.repeat(201) }, { ...REQUEST, format: 'jpeg' }, { ...REQUEST, table: '' },
+    { ...REQUEST, lignes: 'tout' }, { ...REQUEST, lignes: [0] }, { ...REQUEST, lignes: [1.5] }, { ...REQUEST, lignes: Array.from({ length: 5001 }, (_, at) => at + 1) },
+    { ...REQUEST, periode: { du: '2026-12-1', au: '2026-12-31', libelle: 'x' } }, { ...REQUEST, periode: { du: '2026-12-01', au: '2026-12-31', libelle: '' } }, { ...REQUEST, nom: '' }, null,
+  ];
+  for (const asked of bad) await assert.rejects(link.fabriquer(asked), error => error.code === 'GFS_REFUSE');
+  assert.equal(fake.sent.length, before);
+  const none = link.fabriquer({ ...REQUEST, lignes: [] });
+  assert.deepEqual(fake.calls('fabriquer')[0].args.lignes, [], 'aucune ligne est permis : le modèle sans événement');
+  fake.replyTo('fabriquer', {});
+  await none;
+});
+
+test('fabriquer : un refus de GFS ou de l\'app qui fabrique garde son code et sa phrase', async () => {
+  const { fake, link } = await hosted();
+  const refused = link.fabriquer(REQUEST);
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('fabriquer').at(-1).id, code: 'GFS_INTROUVABLE', message: 'Le modèle n\'existe pas' });
+  await assert.rejects(refused, error => error.code === 'GFS_INTROUVABLE' && /modèle/.test(error.message));
+});
+
+test('onFabriquer : un appel arrivé avant l\'inscription attend, l\'abonné reçoit la demande nettoyée et sa réponse part avec le File', async () => {
+  const { fake, link } = await hosted();
+  fake.deliver({ gfs: 0, type: 'appel', id: 21, nom: 'fabriquer', args: { de: { app: 'calendrier' }, modele: 'agenda-pdf-detaille', format: 'pdf', table: 'Calendrier_Events', lignes: [2, 'x', 0, 4.5, 9], periode: { du: '2026-12-01', au: 'pas un jour', libelle: 'x' }, nom: 'Programme', autre: 'ignoré' } });
+  const before = fake.sent.length;
+  const asked = [];
+  link.onFabriquer(request => { asked.push(request); return { fichier: png(), nom: 'Programme.pdf', modele: { app: 'publipostage', id: 5, type: 'document' }, autre: 'pas envoyé' }; });
+  await tick();
+  assert.deepEqual(asked, [{ de: { app: 'calendrier' }, modele: 'agenda-pdf-detaille', format: 'pdf', table: 'Calendrier_Events', lignes: [2, 9], nom: 'Programme' }]);
+  assert.equal(fake.sent.length, before + 1);
+  const reply = fake.sent.at(-1).message;
+  assert.equal(reply.id, 21);
+  assert.equal(reply.type, 'reponse');
+  assert.ok(reply.data.fichier instanceof Blob && reply.data.fichier.size === 8);
+  assert.deepEqual({ ...reply.data, fichier: null }, { fichier: null, nom: 'Programme.pdf', modele: { app: 'publipostage', id: '5', type: 'document' } });
+});
+
+test('onFabriquer : une erreur part avec son texte et son code GFS_ ; un abonné qui rend autre chose qu\'un fichier répond sans fichier ; un appel sans `id` n\'a pas de réponse', async () => {
+  const { fake, link } = await hosted();
+  const answers = [Object.assign(new Error('Le modèle « x » n\'existe pas'), { code: 'GFS_INTROUVABLE' }), Object.assign(new Error('libre'), { code: 'minuscule' }), 'rien'];
+  link.onFabriquer(() => { const next = answers.shift(); if (next instanceof Error) throw next; return next; });
+  const call = id => fake.deliver({ gfs: 0, type: 'appel', ...(id === undefined ? {} : { id }), nom: 'fabriquer', args: { de: { app: 'calendrier' }, modele: 'm', format: 'png', table: 't', lignes: [] } });
+  await quietly(async () => { call(31); call(32); call(33); await tick(); });
+  const replies = fake.sent.map(entry => entry.message).filter(message => [31, 32, 33].includes(message.id));
+  assert.deepEqual(replies, [
+    { gfs: 0, id: 31, type: 'erreur', code: 'GFS_INTROUVABLE', message: 'Le modèle « x » n\'existe pas' },
+    { gfs: 0, id: 32, type: 'erreur', message: 'libre' },
+    { gfs: 0, id: 33, type: 'reponse', data: {} },
+  ]);
+  const before = fake.sent.length;
+  link.onFabriquer(() => ({ fichier: png() }));
+  call();
+  await tick();
+  assert.equal(fake.sent.length, before, 'sans `id`, rien ne part');
+});

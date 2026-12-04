@@ -23,6 +23,8 @@
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
+//   GfsLink.fabriquer({ app, modele, format, table, lignes, periode?, nom? })   // une autre app (Publipostage+) fabrique un fichier d'après un modèle et des lignes de Grist, cachée, sans rien ouvrir : { fichier, nom, type, modele } (5.4, point 20)
+//   GfsLink.onFabriquer(fn)                      // l'app qui fabrique : fn({ de, modele, format, table, lignes, periode, nom }) rend { fichier, nom?, modele? } (un File du format demandé) ou lève une erreur (5.4, point 20)
 //   GfsLink.onDelete(fn), GfsLink.onDuplicate(fn)   // GFS met à la corbeille ou copie un fichier de l'app qui tient à plus qu'une ligne (un formulaire : sa section, sa table, son lien) : fn({ fichier, raison | nom }) rend { fait, dit? } | { id, nom?, dit? } (5.4, points 10 et 11)
 //   GfsLink.onClose(fn)                          // GFS va remplacer l'app par une autre (fenêtre des apps, fichier d'une autre app, lien) : fn({ raison }) enregistre ce qui attend ou pose sa question (Enregistrer, Abandonner, Annuler), puis rend vrai si l'app peut partir, faux si la personne reste (5.4, point 3)
 //   GfsLink.onStay(fn)                           // GFS dit « tu restes » : l'app avait répondu oui à `fermer`, la personne est revenue : fn({ raison }) reprend ce que `fermer` a arrêté (verrou, exécution) et rend vrai (5.4, point 3)
@@ -37,6 +39,10 @@
 // envoie les fichiers à Grist, relit la colonne juste avant d'écrire et écrit un seul lot. `mode` vaut `remplacer` (par défaut : un fichier de même nom sort de la cellule) ou `ajouter`. La réponse dit ce qui s'est passé,
 // sans rien rejeter : `probleme` est null, ou ce qui a arrêté le lot (`absente`, `inutilisable`, `refus`, `injoignable`, `echec`) ; `joints` : [{ index, remplace }] ; `echecs` : [{ index, raison }] (`index` : la place
 // du fichier dans `fichiers` ; `raison` : `ligne`, `trop-gros` pour le seul fichier que Grist refuse (`probleme` reste null), ou le mot de `probleme`). Un refus de la demande elle-même rejette avec son `code` (`GFS_REFUSE`, `GFS_LECTURE_SEULE`, `GFS_INACTIF`, ou `GFS_INCONNU` d'un GFS qui ne sait pas encore joindre) et sa phrase.
+// `fabriquer` demande à une autre app un fichier (`png` ou `pdf`) sans l'ouvrir : l'app donne un modèle (un texte que GFS ne lit pas), la table et les NUMÉROS de ligne, jamais les données (l'app qui fabrique les lit elle-même dans
+// Grist, avec son manifeste). GFS démarre l'autre app cachée et rend `{ fichier (un File), nom, type, modele }` ; `modele` est `{ app, id, type }` (le fichier de l'autre app que le modèle a servi : « Modifier le modèle » par
+// `openFile`) ou null. Un refus rejette avec son `code` (`GFS_REFUSE`, `GFS_INTROUVABLE`, `GFS_ANNULE`, `GFS_INACTIF`, `GFS_ECHEC`, celui de l'app qui fabrique, ou `GFS_INCONNU` d'un GFS d'avant). `onFabriquer` est la réponse à
+// l'appel de GFS : l'abonné rend `{ fichier, nom?, modele? }` ; une erreur qu'il lève part avec son texte et son code `GFS_…` s'il en porte un ; un appel arrivé avant l'inscription attend.
 // `onClose` est la réponse à l'appel `fermer` : GFS ne détruit le cadre de l'app qu'après `{ ferme: true }`. L'abonné rend (ou résout) exactement `true` pour laisser partir l'app, après avoir enregistré
 // ce qui attend (enregistrement automatique allumé : sans question) ou après la question de l'app ; tout autre retour est `{ ferme: false }` (la personne a annulé : tout reste en place) ; une erreur qu'il lève part avec
 // son texte et GFS demande à la personne. Sans abonné, l'app répond `GFS_INCONNU` et part comme avant ; sans réponse au bout de 10 secondes, GFS demande à la personne s'il doit fermer quand même.
@@ -52,6 +58,8 @@ import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
 import { normalizeChosenPerson, normalizeDirectories, normalizePerson, normalizeRole } from './person-message.js';
+import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
+import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
 
 once('gfs-link', import.meta.url);
@@ -258,7 +266,8 @@ function deliver(link, id, run, data, what) {
   try { result = Promise.resolve(run()); } catch (error) { result = Promise.reject(error); }
   result.then(value => reply({ type: 'reponse', data: data(value) }), (error) => {
     console.warn(`[GfsLink] ${what} demandée par GFS en échec`, error);
-    reply({ type: 'erreur', message: String((error && error.message) || error || '').slice(0, 200) });
+    const code = error && typeof error.code === 'string' && /^GFS_[A-Z_]{1,40}$/.test(error.code) ? { code: error.code } : {};
+    reply({ type: 'erreur', ...code, message: String((error && error.message) || error || '').slice(0, 200) });
   });
 }
 
@@ -328,6 +337,11 @@ function receiveCall(link, message) {
     (message.nom === 'fermer' ? deliverClose : deliverStay)(link, { id, raison });
     return;
   }
+  if (message.nom === 'fabriquer') {
+    const request = { id, args: normalizeFabrication(message.args) };
+    if (link.fabriqueHandler) deliverFabrication(link, request); else link.earlyFabrications.push(request);
+    return;
+  }
   if (message.nom !== 'ouvrir') {
     if (id !== null) post(link, { type: 'erreur', id, code: 'GFS_INCONNU', message: `Appel inconnu : ${String(message.nom).slice(0, 60)}` });
     return;
@@ -335,6 +349,9 @@ function receiveCall(link, message) {
   const request = { id, args: normalizeOpening(message.args) };
   if (link.openHandler) deliverOpen(link, request); else link.earlyOpens.push(request);
 }
+
+// `fabriquer` (5.4, point 20), de l'autre côté : l'abonné fabrique, GFS contrôle le fichier.
+const deliverFabrication = (link, request) => deliver(link, request.id, () => link.fabriqueHandler(request.args), fabricationReply, 'fabrication');
 
 // L'origine de GFS, telle que le navigateur la dit sur son premier message valide : un `http(s)://hôte` sans chemin. Un cadre d'origine opaque dit `null`, une origine inconnue rien : elle n'est pas retenue.
 const ORIGIN = /^https?:\/\/[^/]+$/;
@@ -449,13 +466,6 @@ function openFile(link, target) {
   return shared(link, `ouvrir:${JSON.stringify(args)}`, () => call(link, 'ouvrir', args).then(data => isObject(data) && data.ouvert === true));
 }
 
-// `ranger` rend { statut, id, nom } (5.4, point 9) : `id` est celui du fichier chez GFS (en texte), `nom` son nom chez GFS ; l'un et l'autre null quand la personne n'en a pas voulu (`ignore`).
-// Un statut d'un GFS plus récent que ce kit est rendu tel quel : l'app l'ignore plutôt que de le prendre pour un autre.
-function normalizeDeposit(raw) {
-  const data = isObject(raw) ? raw : {};
-  return { statut: text(data.statut), id: data.id == null || String(data.id).trim() === '' ? null : String(data.id).trim(), nom: typeof data.nom === 'string' && data.nom !== '' ? data.nom : null };
-}
-
 // Demande à GFS de garder un fichier que l'app vient de fabriquer (5.4, point 9) : `fichier` (un `File` ou un `Blob`) et `nom` sont attendus, `type` (`pdf`, le seul que GFS garde), `lot`, `suivants` et
 // `dossier` suivent tels quels ; GFS en vérifie les limites (`GFS_REFUSE`, avec sa phrase). Pas de partage entre deux demandes, contrairement à `choose` : chaque appel est un fichier de plus, que GFS prend à son tour.
 // Pas de délai non plus : la personne répond à la question d'un nom pris quand elle veut. Rend { statut, id, nom } ; un refus de GFS rejette avec son `code`.
@@ -468,16 +478,11 @@ function deposit(link, request) {
   return call(link, 'ranger', args).then(normalizeDeposit);
 }
 
-// `joindre` rend { colonne, probleme, joints, echecs } (5.4, point 12). Un mot d'un GFS plus récent que ce kit est rendu tel quel : l'app l'ignore plutôt que de le prendre pour un autre.
-function normalizeAttach(raw) {
-  const data = isObject(raw) ? raw : {};
-  const entries = value => (Array.isArray(value) ? value : []).filter(each => isObject(each) && Number.isInteger(each.index));
-  return {
-    colonne: text(data.colonne),
-    probleme: typeof data.probleme === 'string' && data.probleme !== '' ? data.probleme : null,
-    joints: entries(data.joints).map(each => ({ index: each.index, remplace: each.remplace === true })),
-    echecs: entries(data.echecs).map(each => ({ index: each.index, raison: text(each.raison) })),
-  };
+function fabricate(link, asked) {
+  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
+  const args = fabricationArgs(asked);
+  if (!args) return failure('fabriquer : { app, modele, format (png ou pdf), table, lignes (des numéros), periode? { du, au, libelle }, nom? } est attendu', 'GFS_REFUSE');
+  return call(link, 'fabriquer', args).then(normalizeFabricated);
 }
 
 // Demande à GFS de joindre des fichiers à la cellule « Pièces jointes » de leur ligne (5.4, point 12) : `table` et `colonne` (identifiants de Grist) et `fichiers` (une liste de { ligne (un entier d'au moins 1),
@@ -500,6 +505,12 @@ function onOpen(link, fn) {
   return () => { if (link.openHandler === fn) link.openHandler = null; };
 }
 
+function onFabriquer(link, fn) {
+  link.fabriqueHandler = fn;
+  for (const request of link.earlyFabrications.splice(0)) deliverFabrication(link, request);
+  return () => { if (link.fabriqueHandler === fn) link.fabriqueHandler = null; };
+}
+
 // Un seul abonné par appel de GFS : le dernier remplace l'autre, et se désabonner d'un abonné remplacé ne retire pas le nouveau.
 function setHandler(link, key, fn) {
   link[key] = fn;
@@ -513,7 +524,7 @@ function newLink(host) {
     host, contract, hosted: contract !== null, hostOrigin: null, known: false, nextId: 1,
     context: null, opening: null, language: null, bar: null, identity: null, ambiance: null, correcteurs: normalizeCorrecteurs(null), storage: null, extensions: [], libraries: new Map(), natives: new Map(), secours: new Map(),
     listeners: { language: new Set(), bar: new Set(), identity: new Set(), ambiance: new Set(), correcteurs: new Set(), extensions: new Set() },
-    pending: new Map(), installing: new Map(), linking: new Map(), openHandler: null, earlyOpens: [], closeHandler: null, stayHandler: null, deleteHandler: null, copyHandler: null,
+    pending: new Map(), installing: new Map(), linking: new Map(), openHandler: null, earlyOpens: [], closeHandler: null, stayHandler: null, deleteHandler: null, copyHandler: null, fabriqueHandler: null, earlyFabrications: [],
   };
 }
 
@@ -557,10 +568,12 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     directories: () => directories(link),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
+    fabriquer: request => fabricate(link, request),
     attach: request => attach(link, request),
     // Un lien `mailto:` ou `tel:` suivi dans le cadre isolé de GFS le fait mourir (contrats 1.3, point 1) : hébergée, l'app l'ouvre dans un nouvel onglet. Seule, faux.
     opensInNewTab: href => link.hosted && /^(?:mailto|tel):/i.test(String(href == null ? '' : href).trim()),
     onOpen: fn => onOpen(link, fn),
+    onFabriquer: fn => onFabriquer(link, fn),
     onClose: fn => setHandler(link, 'closeHandler', fn),
     onStay: fn => setHandler(link, 'stayHandler', fn),
     onDelete: fn => setHandler(link, 'deleteHandler', fn),

@@ -2,6 +2,16 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.45.0 : demander un fichier à une autre app, ou en fabriquer un pour elle (décision du porteur de GFS, 04/12/2026)
+
+Calendrier+ veut ses exports en image (LinkedIn) et en PDF faits par Publipostage+, sans que la personne quitte l'agenda. Le porteur : « il faut que l'interopérabilité entre les apps, c'est le cœur de GFS » (carte « Tout, clic compris », 04/12). Contrats de GFS 5.4, point 20.
+
+- **`GfsLink.fabriquer({ app, modele, format, table, lignes, periode?, nom? })`** : l'app demande à une autre un `png` ou un `pdf` d'après un modèle de son catalogue ; elle donne des NUMÉROS de ligne, jamais les données (l'autre app les lit elle-même, avec son manifeste). Rend `{ fichier (un File), nom, type, modele }` ; un refus rejette avec son `code` (`GFS_REFUSE`, `GFS_INTROUVABLE`, `GFS_ANNULE`, `GFS_INACTIF`, `GFS_ECHEC`, celui de l'app qui fabrique, `GFS_INCONNU` d'un GFS d'avant).
+- **`GfsLink.onFabriquer(fn)`** : l'app qui fabrique répond à l'appel de GFS : `fn({ de, modele, format, table, lignes, periode, nom })` rend `{ fichier, nom?, modele? }` ou lève une erreur ; un appel arrivé avant l'inscription attend. Une erreur levée part désormais avec son `code` `GFS_…` quand elle en porte un (l'appel `fermer`, `ouvrir` et les autres en profitent).
+- **`js/fabrication-message.js`** (neuf) : la forme de l'appel dans ses quatre sens, lue avec méfiance, comme `person-message.js`. **`js/deposit-message.js`** (neuf) : `normalizeDeposit` et `normalizeAttach`, sortis de `gfs-link.js` (rien ne change pour l'app) pour que le fichier reste sous 600 lignes.
+- **Essais** : sept dans `test/gfs-link.test.mjs` ; ce que GFS fait du second cadre caché se mesure dans le labo de GFS (`run-fabriquer.mjs`).
+- **Correction** : `KIT_VERSION` (`js/violations-message.js`), la version que le kit dit à GFS, était restée à 0.42.0 ; elle suit le `package.json` (l'essai « la version du kit dite à GFS est celle du package » échouait depuis 0.43.0).
+
 ## 0.44.0 : le nom de la suite à un seul endroit (décision du porteur de GFS, 04/12/2026)
 
 Le porteur : « GFS sera peut-être renommé dans tous les cas : une variable présente à un seul endroit ; en marque blanche, rien quand on peut, sinon les apps par leur nom, par exemple « Explorateur+ » pour la vue de l'explorateur avec la gestion de l'app store ». Aucune phrase n'écrit plus « GFS » ni « Grist Factory Suite » : elle écrit `{nom.gfs}` ou `{nom.suite}`.
