@@ -2,6 +2,14 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.48.0 : « Réserver » une salle, et les répétitions reprises de Calendrier+ (décisions du porteur de GFS, 09/12/2026)
+
+Le porteur de GFS, sur sa carte « Ajouter « Réserver » sur une salle libre, qui ouvre Calendar+ ? » : « Oui, avec la salle et le créneau » ; sur sa carte « Que faire des réservations qui se répètent ? » : « Calendar+ partage sa règle ». Deux gestes de ce kit.
+
+- **L'ouverture `reservation`** (`js/person-message.js` `normalizeReservation`, `js/gfs-link.js`) : `opening()` et `onOpen` portent `reservation: { lieu: { nom, table, ligne }, debut, fin }` quand GFS ouvre l'app depuis « Réserver » ; `debut` et `fin` en secondes UTC, `lieu.table` et `lieu.ligne` pour poser une Référence (`null` sans eux). Une forme illisible n'ajoute pas la clé. L'app qui la lit déclare `ouverture.reservation` et `actions.lieux.reserver` : consigne de GFS à Calendrier+.
+- **Les répétitions** (`js/calendrier/noyau/repetitions.js`, `fuseaux.js`) : `lireRegle`, `occurrences`, `regleDe`, `CHOIX_DE_REPETITION` sont repris de Calendrier+ (`app/feeds/feed-lines.js`, `app/repeat/repeat-model.js`) ; **nouveaux** : `deplierSerie` (dit `coupe` quand une limite arrête le dépliage, `depuis` pour sauter ce qui est avant la fenêtre), `intervallesDeSerie` (les passages d'une série sur une fenêtre, l'heure murale gardée dans le fuseau : 14 h reste 14 h après le changement d'heure ; `complet: false` quand il peut en manquer), `regleAvecFin`, `partiesDansFuseau` et `instantDeHeureMurale`. `lireRegle` lit aussi les valeurs en minuscules (`freq=daily`). Calendrier+ peut supprimer sa copie et importer ces modules (consigne de GFS) ; GFS s'en sert pour dire qu'une salle est occupée par une série, au lieu de « à vérifier ».
+- **Essais** : `test/calendrier-repetitions.test.mjs` (12, aussi sous les trois fuseaux de `npm run test:fuseaux`), un dans `test/gfs-link.test.mjs`.
+
 ## 0.47.0 : créer l'annuaire depuis l'app, et la règle « jamais d'impasse » (décision du porteur de GFS, 04/12/2026)
 
 Le porteur, devant une fenêtre de GFS qui disait « Aucun annuaire à lire dans ce document » sans aucun bouton : « Jamais d'impasse pour l'utilisateur. Toujours un bouton pour le rediriger entre les apps quand il y a besoin. »

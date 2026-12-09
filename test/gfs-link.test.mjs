@@ -656,6 +656,23 @@ test('l\'ouverture « personne » (5.2, point 3 ; 5.4, point 16) : la personne q
   assert.equal('personne' in empty.link.opening(), false);
 });
 
+test('l\'ouverture « reservation » (5.2, point 3 ; 5.4, point 22) : la salle et le créneau sont gardés en textes et en secondes ; un créneau ou une salle illisible n\'ajoute rien', async () => {
+  const sent = { fichier: null, type: null, dossier: '', raison: 'reservation', reservation: { lieu: { nom: 'Salle Mistral', table: 'Lieux', ligne: 7 }, debut: 1793192400, fin: 1793196000 } };
+  const { fake, link } = await hosted({ ...CONTEXT, ouverture: sent });
+  assert.deepEqual(link.opening(), { fichier: null, type: '', dossier: '', raison: 'reservation', reservation: { lieu: { nom: 'Salle Mistral', table: 'Lieux', ligne: 7 }, debut: 1793192400, fin: 1793196000 } });
+  link.opening().reservation.lieu.nom = 'modifié';
+  assert.equal(link.opening().reservation.lieu.nom, 'Salle Mistral', 'l\'app lit une copie');
+  const seen = [];
+  link.onOpen(opening => seen.push(opening));
+  fake.deliver({ gfs: 0, type: 'appel', id: 91, nom: 'ouvrir', args: { ...sent, reservation: { lieu: { nom: 'Salle B', table: '', ligne: 'x' }, debut: 10, fin: 20 } } });
+  assert.deepEqual(seen.at(-1).reservation, { lieu: { nom: 'Salle B', table: null, ligne: null }, debut: 10, fin: 20 });
+  for (const bad of [{ lieu: { nom: 'A' }, debut: 20, fin: 10 }, { lieu: { nom: 'A' }, debut: '10', fin: 20 }, { lieu: { nom: 'A' }, debut: 10 }, { lieu: { table: 'Lieux' }, debut: 10, fin: 20 },
+    { lieu: { nom: ' ', table: 'Lieux', ligne: 0 }, debut: 10, fin: 20 }, { debut: 10, fin: 20 }, 'texte', null]) {
+    const refused = await hosted({ ...CONTEXT, ouverture: { ...sent, reservation: bad } });
+    assert.equal('reservation' in refused.link.opening(), false, JSON.stringify(bad));
+  }
+});
+
 test('openFile : la clé part en { app, fichier: { id, type } } ; la réponse dit si l\'app a ouvert ; un fichier disparu garde son code', async () => {
   const { fake, link } = await hosted();
   const opened = link.openFile({ app: 'publipostage', id: 16, type: 'document', nom: 'pas envoyé' });

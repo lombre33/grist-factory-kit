@@ -44,6 +44,21 @@ export function normalizePlaces(raw) {
   return (Array.isArray(raw) ? raw : []).filter(entry => isObject(entry) && text(entry.table).trim() !== '').map(entry => ({ nom: text(entry.nom).trim(), table: text(entry.table).trim(),
     colonneNom: column(entry.colonneNom), colonneUsage: column(entry.colonneUsage), colonneCapacite: column(entry.colonneCapacite) }));
 }
+// La salle et le créneau d'une réservation (5.2, point 3 ; contrats de GFS 5.4, point 22) : { lieu: { nom, table, ligne }, debut, fin }. `debut` et `fin` : des instants, en secondes depuis
+// le 01/01/1970 UTC (comme les cellules Date et heure de Grist), `fin` après `debut`. `lieu.nom` : le nom de la salle ; `lieu.table` et `lieu.ligne` : la table des lieux et le numéro de la
+// ligne de la salle (un entier positif), pour poser une Référence ; les deux valent `null` quand GFS ne les connaît pas. null quand ce n'est pas un objet, quand le créneau n'est pas
+// lisible, ou quand la salle n'a ni nom ni ligne : l'app ne reçoit pas une réservation à moitié vide.
+export function normalizeReservation(raw) {
+  const instant = value => (Number.isInteger(value) && value > 0 ? value : null);
+  if (!isObject(raw) || !isObject(raw.lieu)) return null;
+  const [debut, fin] = [instant(raw.debut), instant(raw.fin)];
+  if (debut === null || fin === null || fin <= debut) return null;
+  const nom = text(raw.lieu.nom).trim();
+  const table = text(raw.lieu.table).trim();
+  const known = table !== '' && Number.isInteger(raw.lieu.ligne) && raw.lieu.ligne > 0;
+  if (!nom && !known) return null;
+  return { lieu: { nom, table: known ? table : null, ligne: known ? raw.lieu.ligne : null }, debut, fin };
+}
 // `role` du contexte (5.2, point 8) : { proprietaire, responsableDe }. `proprietaire` vaut true ou false quand GFS l'a prouvé, null sinon (GFS d'avant, preuve en cours, pas de réponse) ; `responsableDe` :
 // les clés d'espace (des textes). L'app s'en sert pour griser, jamais pour décider.
 export function normalizeRole(raw) {

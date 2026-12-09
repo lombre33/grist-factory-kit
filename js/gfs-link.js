@@ -59,7 +59,7 @@ import { once } from './once.js';
 import { hostContract, hostCopies } from './host.js';
 import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
-import { normalizeChosenPerson, normalizeCreated, normalizeDirectories, normalizePerson, normalizePlaces, normalizeRole } from './person-message.js';
+import { normalizeChosenPerson, normalizeCreated, normalizeDirectories, normalizePerson, normalizePlaces, normalizeReservation, normalizeRole } from './person-message.js';
 import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
@@ -90,7 +90,7 @@ const normalizeReading = raw => (isObject(raw) && isBlob(raw.fichier) && raw.id 
 
 // `ouverture` du contexte (contrats 5.2, point 3) ou `args` de l'appel `ouvrir` (5.4) : { fichier, type, dossier, raison }, où `fichier` est null (« Nouveau ») ou { id, type }, l'`id` pris
 // comme texte ; plus `importation` ou `lecture` quand GFS passe un fichier à l'app, ou `modele` ({ id }) quand la personne a choisi un modèle de départ (« Nouveau > Depuis un
-// modèle »). null quand ce n'est pas un objet.
+// modèle »), `personne` (« Insérer dans… » depuis l'annuaire) ou `reservation` ({ lieu, debut, fin } : « Réserver » sur une salle libre de l'annuaire des lieux). null quand ce n'est pas un objet.
 function normalizeOpening(raw) {
   if (!isObject(raw)) return null;
   const file = isObject(raw.fichier) && raw.fichier.id != null && String(raw.fichier.id).trim() !== '' ? raw.fichier : null;
@@ -101,6 +101,8 @@ function normalizeOpening(raw) {
   if (model) opening.modele = model;
   const person = normalizePerson(raw.personne);
   if (person) opening.personne = person;
+  const reservation = normalizeReservation(raw.reservation);
+  if (reservation) opening.reservation = reservation;
   if (importation) opening.importation = importation;
   if (reading) opening.lecture = reading;
   return opening;
