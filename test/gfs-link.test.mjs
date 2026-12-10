@@ -1182,6 +1182,39 @@ test('fabriquer : une forme hors contrat est refusée tout de suite par GFS_REFU
   await none;
 });
 
+test('fabriquer : `valeurs` (des textes, nom -> valeur) part telle quelle ; une valeur qui n\'est pas un texte, ou trop de noms, est refusée sans rien envoyer', async () => {
+  const { fake, link } = await hosted();
+  const valeurs = { 'Nom de la salle': 'Salle des fêtes', numero: '12', vide: '' };
+  const asked = link.fabriquer({ ...REQUEST, valeurs });
+  assert.deepEqual(fake.calls('fabriquer')[0].args.valeurs, valeurs);
+  fake.replyTo('fabriquer', {});
+  await asked;
+  const before = fake.sent.length;
+  const many = Object.fromEntries(Array.from({ length: 201 }, (_, at) => [`v${at}`, 'x']));
+  const bad = [null, 'x', ['a'], { a: 3 }, { a: true }, { a: null }, { a: { b: 'c' } }, { '': 'x' }, { ['n'.repeat(101)]: 'x' }, { a: 'x'.repeat(2001) }, many];
+  for (const value of bad) await assert.rejects(link.fabriquer({ ...REQUEST, valeurs: value }), error => error.code === 'GFS_REFUSE', JSON.stringify(value).slice(0, 40));
+  assert.equal(fake.sent.length, before);
+  const { valeurs: none, ...without } = { ...REQUEST, valeurs };
+  const plain = link.fabriquer(without);
+  assert.equal(Object.hasOwn(fake.calls('fabriquer').at(-1).args, 'valeurs'), false, 'sans valeurs, rien de plus ne part');
+  fake.replyTo('fabriquer', {});
+  await plain;
+});
+
+test('onFabriquer : l\'abonné reçoit `valeurs` (des textes), une entrée mal formée en moins ; sans valeurs, la clé manque', async () => {
+  const { fake, link } = await hosted();
+  const asked = [];
+  link.onFabriquer(request => { asked.push(request); return {}; });
+  const args = { de: { app: 'calendrier' }, modele: 'm', format: 'pdf', table: 'T', lignes: [1] };
+  fake.deliver({ gfs: 0, type: 'appel', id: 31, nom: 'fabriquer', args: { ...args, valeurs: { salle: 'A1', nombre: 3, ['n'.repeat(101)]: 'x', '': 'y', long: 'z'.repeat(2500) } } });
+  fake.deliver({ gfs: 0, type: 'appel', id: 32, nom: 'fabriquer', args });
+  fake.deliver({ gfs: 0, type: 'appel', id: 33, nom: 'fabriquer', args: { ...args, valeurs: ['a'] } });
+  await tick();
+  assert.deepEqual(asked[0].valeurs, { salle: 'A1', long: 'z'.repeat(2000) }, 'les textes seuls, bornés');
+  assert.equal(Object.hasOwn(asked[1], 'valeurs'), false);
+  assert.equal(Object.hasOwn(asked[2], 'valeurs'), false, 'ce qui n\'est pas un objet n\'est pas transmis');
+});
+
 test('fabriquer : un refus de GFS ou de l\'app qui fabrique garde son code et sa phrase', async () => {
   const { fake, link } = await hosted();
   const refused = link.fabriquer(REQUEST);
@@ -1222,4 +1255,113 @@ test('onFabriquer : une erreur part avec son texte et son code GFS_ ; un abonné
   call();
   await tick();
   assert.equal(fake.sent.length, before, 'sans `id`, rien ne part');
+});
+
+// ---------- les boutons « jamais d'impasse » (contrats de GFS, 5.4 points 23 à 28 ; js/gfs-redirections.js) ----------
+
+test('redirections : seule, sans GFS, chaque geste est rejeté sans rien envoyer', async () => {
+  const fake = gfs({ search: '' });
+  const link = createGfsLink({ host: fake.host });
+  await link.ready;
+  const calls = [() => link.openSettings({ section: 'theme' }), () => link.openApps(), () => link.openApp('calendrier'), () => link.showFile({ app: 'a', id: 1, type: 't' }),
+    () => link.reload(), () => link.createPlaces()];
+  for (const run of calls) await assert.rejects(run(), /GFS absent/);
+  assert.equal(fake.sent.length, 0);
+});
+
+test('openSettings : { section } part tel quel, la réponse est vraie à la fermeture de la fenêtre, deux clics ne posent qu\'une demande', async () => {
+  const { fake, link } = await hosted();
+  const first = link.openSettings({ section: 'langue', inconnu: 'pas envoyé' });
+  const second = link.openSettings({ section: 'langue' });
+  assert.equal(fake.calls('reglages').length, 1, 'un seul appel pour deux clics');
+  assert.deepEqual(fake.calls('reglages')[0].args, { section: 'langue' });
+  fake.replyTo('reglages', { ferme: true });
+  assert.equal(await first, true);
+  assert.equal(await second, true);
+  const theme = link.openSettings({ section: 'theme' });
+  assert.deepEqual(fake.calls('reglages').at(-1).args, { section: 'theme' });
+  fake.replyTo('reglages', { ferme: 'oui' });
+  assert.equal(await theme, false, 'seul `ferme: true` est un oui');
+});
+
+test('openSettings : une section hors de `langue` et `theme` est refusée tout de suite, sans rien envoyer', async () => {
+  const { fake, link } = await hosted();
+  const before = fake.sent.length;
+  for (const asked of [undefined, null, {}, { section: '' }, { section: 'Langue' }, { section: 'apps' }, { section: ['theme'] }, 'theme']) {
+    await assert.rejects(link.openSettings(asked), error => error.code === 'GFS_REFUSE', JSON.stringify(asked));
+  }
+  assert.equal(fake.sent.length, before);
+});
+
+test('openApps : un appel sans argument, vrai à la fermeture de la fenêtre des apps ; le refus d\'un GFS d\'avant garde son code', async () => {
+  const { fake, link } = await hosted();
+  const asked = link.openApps();
+  assert.deepEqual(fake.calls('ouvrirApps')[0].args, {});
+  fake.replyTo('ouvrirApps', { ferme: true });
+  assert.equal(await asked, true);
+  const old = link.openApps();
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('ouvrirApps').at(-1).id, code: 'GFS_INCONNU', message: 'appel inconnu' });
+  await assert.rejects(old, error => error.code === 'GFS_INCONNU');
+});
+
+test('openApp : l\'identifiant de l\'app part seul ; vrai quand elle s\'est ouverte, faux quand la personne a annulé dans l\'app', async () => {
+  const { fake, link } = await hosted();
+  const opened = link.openApp('calendrier');
+  assert.deepEqual(fake.calls('ouvrirApp')[0].args, { app: 'calendrier' });
+  fake.replyTo('ouvrirApp', { ouvert: true });
+  assert.equal(await opened, true);
+  const stayed = link.openApp('form');
+  fake.replyTo('ouvrirApp', { ouvert: false });
+  assert.equal(await stayed, false);
+  const before = fake.sent.length;
+  for (const bad of [undefined, null, '', 'a b', 3, {}, 'x'.repeat(65)]) await assert.rejects(link.openApp(bad), error => error.code === 'GFS_REFUSE', String(bad));
+  assert.equal(fake.sent.length, before);
+});
+
+test('openApp : une app que la personne ne débloque pas rejette `GFS_ANNULE`, une app inconnue `GFS_INTROUVABLE`', async () => {
+  const { fake, link } = await hosted();
+  const refused = link.openApp('calendrier');
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('ouvrirApp').at(-1).id, code: 'GFS_ANNULE', message: 'Calendrier+ n\'est pas installée' });
+  await assert.rejects(refused, error => error.code === 'GFS_ANNULE' && /installée/.test(error.message));
+});
+
+test('showFile : la clé { app, id, type } part comme celle de `openFile` (l\'identifiant en texte) ; une clé mal formée est refusée sans rien envoyer', async () => {
+  const { fake, link } = await hosted();
+  const shown = link.showFile({ app: 'publipostage', id: 12, type: 'document', nom: 'pas envoyé' });
+  assert.deepEqual(fake.calls('montrer')[0].args, { app: 'publipostage', fichier: { id: '12', type: 'document' } });
+  fake.replyTo('montrer', { montre: true });
+  assert.equal(await shown, true);
+  const before = fake.sent.length;
+  for (const bad of [null, {}, { app: 'a', type: 't' }, { app: '', id: 1, type: 't' }, { app: 'a', id: ' ', type: 't' }, { app: 'a', id: 1 }]) {
+    await assert.rejects(link.showFile(bad), error => error.code === 'GFS_REFUSE', JSON.stringify(bad));
+  }
+  assert.equal(fake.sent.length, before);
+  const gone = link.showFile({ app: 'publipostage', id: 99, type: 'document' });
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('montrer').at(-1).id, code: 'GFS_INTROUVABLE', message: 'Le fichier n\'est plus dans la liste' });
+  await assert.rejects(gone, error => error.code === 'GFS_INTROUVABLE');
+});
+
+test('reload : un appel sans argument ; `recharge: false` quand la personne reste, rien d\'autre ne vaut oui', async () => {
+  const { fake, link } = await hosted();
+  const stayed = link.reload();
+  assert.deepEqual(fake.calls('recharger')[0].args, {});
+  fake.replyTo('recharger', { recharge: false });
+  assert.equal(await stayed, false);
+  const again = link.reload();
+  fake.replyTo('recharger', { recharge: true });
+  assert.equal(await again, true);
+});
+
+test('createPlaces : la réponse est { cree: true } ou { cree: false, raison } à raison fermée, comme `createDirectory`', async () => {
+  const { fake, link } = await hosted();
+  const made = link.createPlaces();
+  assert.deepEqual(fake.calls('creerLieux')[0].args, {});
+  fake.replyTo('creerLieux', { cree: true, table: 'pas gardé' });
+  assert.deepEqual(await made, { cree: true });
+  const none = link.createPlaces();
+  fake.replyTo('creerLieux', { cree: false, raison: 'existe' });
+  assert.deepEqual(await none, { cree: false, raison: 'existe' });
+  const odd = link.createPlaces();
+  fake.replyTo('creerLieux', { cree: false, raison: 'autre chose' });
+  assert.deepEqual(await odd, { cree: false, raison: 'inconnue' });
 });

@@ -2,6 +2,20 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.49.0 : les boutons « jamais d'impasse » qui manquaient, et les `valeurs` de `fabriquer` (décision du porteur de GFS, 10/12/2026)
+
+Le porteur de GFS, sur sa carte « Ajouter au kit les boutons que trois apps demandent, au nom de « jamais d'impasse » ? » : « Tous, d'affilée ». Chaque phrase d'une app qui renvoie vers GFS (« la langue se choisit dans GFS », « ouvrez Calendar+ dans ce document », « déplacez le document depuis la liste », « rechargez la page », « créez la table des lieux ») a maintenant son bouton. Contrats de GFS 5.4, points 23 à 28 et 20.
+
+- **`GfsLink.openSettings({ section })`** (`js/gfs-redirections.js`) : `section` vaut `langue` ou `theme` ; la fenêtre « Langue » ou « Thème » de GFS s'ouvre par-dessus l'app, qui reste en place et reçoit le choix par ses événements ; la promesse se règle (`true`) à la fermeture de la fenêtre.
+- **`GfsLink.openApps()`** : la fenêtre « Apps et extensions », pour quand `install` est refusé ; se règle à sa fermeture.
+- **`GfsLink.openApp(id)`** : l'app du catalogue s'ouvre dans ce document, l'app d'avant s'enregistre d'abord (`onClose`) ; la promesse ne se règle pas quand l'app est remplacée ; `false` si la personne a annulé ; `GFS_ANNULE` si elle n'a pas débloqué l'app (non installée) ; `GFS_INTROUVABLE`.
+- **`GfsLink.showFile({ app, id, type })`** : l'explorateur s'ouvre sur le dossier du fichier, sa ligne choisie ; l'app reste en place derrière lui ; `GFS_INTROUVABLE` quand le fichier n'est plus dans la liste.
+- **`GfsLink.reload()`** : GFS demande à l'app de se fermer (`onClose`, raison `rechargement`), puis refait son cadre ; `false` quand l'app répond non. L'app qui déclare `ouverture.rechargement` (manifeste) retrouve son document : l'ouverture `{ raison: 'rechargement' }`.
+- **`GfsLink.createPlaces()`** : la fenêtre « Créer la table des lieux » de GFS par-dessus l'app ; `{ cree: true }` ou `{ cree: false, raison }` (`acces`, `existe`, `ecriture`, `annule`, `inconnue`) ; l'app doit déclarer `actions.lieux.reference`.
+- **`fabriquer({ …, valeurs? })` et `onFabriquer`** (`js/fabrication-message.js`) : `valeurs`, un objet de textes (nom → valeur : 200 noms de 1 à 100 signes, 2 000 signes par valeur au plus), passé sans être lu à l'app qui fabrique ; une forme qui n'est pas du texte est refusée avant l'envoi (`GFS_REFUSE`).
+- **Un GFS d'avant** rejette chaque appel par `GFS_INCONNU` : l'app garde son bouton grisé avec sa raison. Seule, hors de GFS, chaque fonction rejette `Error('GFS absent')`.
+- **Essais** : dix dans `test/gfs-link.test.mjs` (87 verts) ; ce que GFS fait de chaque appel se mesure dans son labo (`run-redirections.mjs`, 66 vérifications par passe, quatre passes).
+
 ## 0.48.0 : « Réserver » une salle, et les répétitions reprises de Calendrier+ (décisions du porteur de GFS, 09/12/2026)
 
 Le porteur de GFS, sur sa carte « Ajouter « Réserver » sur une salle libre, qui ouvre Calendar+ ? » : « Oui, avec la salle et le créneau » ; sur sa carte « Que faire des réservations qui se répètent ? » : « Calendar+ partage sa règle ». Deux gestes de ce kit.

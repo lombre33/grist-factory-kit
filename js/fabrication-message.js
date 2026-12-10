@@ -9,6 +9,9 @@ export const FABRICATION_FORMATS = new Set(['png', 'pdf']);
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const APP_ID = /^[A-Za-z0-9_~-]{1,64}$/;
 const LINES_MAX = 5000;
+export const VALUES_MAX = 200;
+const VALUE_NAME_MAX = 100;
+const VALUE_MAX = 2000;
 
 const isObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const isBlob = value => typeof Blob !== 'undefined' && value instanceof Blob;
@@ -28,6 +31,20 @@ export function normalizePeriod(raw) {
   return { du: raw.du, au: raw.au, libelle: raw.libelle.slice(0, 120) };
 }
 
+// Les `valeurs` d'une fabrication (contrats de GFS 5.4, point 20) : des textes (nom -> valeur), indépendants des colonnes, que l'app qui demande envoie à celle qui fabrique. `valuesArgs` : la forme que GFS
+// exige (au plus 200 noms de 1 à 100 signes, des textes de 2 000 signes au plus), ou null. `normalizeValues` : ce que l'app qui fabrique reçoit, une entrée mal formée en moins ; null quand ce n'est pas un objet.
+export function valuesArgs(raw) {
+  if (!isObject(raw)) return null;
+  const entries = Object.entries(raw);
+  const fine = entries.length <= VALUES_MAX && entries.every(([name, value]) => name !== '' && name.length <= VALUE_NAME_MAX && typeof value === 'string' && value.length <= VALUE_MAX);
+  return fine ? Object.fromEntries(entries) : null;
+}
+export function normalizeValues(raw) {
+  if (!isObject(raw)) return null;
+  return Object.fromEntries(Object.entries(raw).filter(([name, value]) => name !== '' && name.length <= VALUE_NAME_MAX && typeof value === 'string').slice(0, VALUES_MAX)
+    .map(([name, value]) => [name, value.slice(0, VALUE_MAX)]));
+}
+
 // L'appel de GFS à l'app qui fabrique : la demande, telle que l'app qui demandait l'a écrite, nettoyée.
 export function normalizeFabrication(raw) {
   const given = isObject(raw) ? raw : {};
@@ -37,6 +54,8 @@ export function normalizeFabrication(raw) {
   const period = normalizePeriod(given.periode);
   if (period) request.periode = period;
   if (typeof given.nom === 'string' && given.nom.trim() !== '') request.nom = given.nom.slice(0, 120);
+  const values = normalizeValues(given.valeurs);
+  if (values) request.valeurs = values;
   return request;
 }
 
@@ -66,6 +85,11 @@ export function fabricationArgs(asked) {
   if (given.nom !== undefined) {
     if (!short(given.nom, 120)) return null;
     args.nom = given.nom;
+  }
+  if (given.valeurs !== undefined) {
+    const values = valuesArgs(given.valeurs);
+    if (!values) return null;
+    args.valeurs = values;
   }
   return args;
 }

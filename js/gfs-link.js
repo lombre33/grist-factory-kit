@@ -25,9 +25,10 @@
 //   GfsLink.openFile({ app, id, type })          // GFS ouvre ce fichier dans son app : { ouvert } ; dans une autre app que celle-ci, elle prend la place de celle-ci (5.4, point 7)
 //   GfsLink.deposit({ fichier, nom, type?, lot?, suivants?, dossier? })   // GFS garde ce fichier que l'app vient de fabriquer (un export en PDF) : { statut, id, nom } (5.4, point 9)
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
-//   GfsLink.fabriquer({ app, modele, format, table, lignes, periode?, nom? })   // une autre app (Publipostage+) fabrique un fichier d'après un modèle et des lignes de Grist, cachée, sans rien ouvrir : { fichier, nom, type, modele } (5.4, point 20)
+//   GfsLink.fabriquer({ app, modele, format, table, lignes, periode?, nom?, valeurs? })   // une autre app (Publipostage+) fabrique un fichier d'après un modèle et des lignes de Grist, cachée, sans rien ouvrir : { fichier, nom, type, modele } (5.4, point 20)
 //   GfsLink.onFabriquer(fn)                      // l'app qui fabrique : fn({ de, modele, format, table, lignes, periode, nom }) rend { fichier, nom?, modele? } (un File du format demandé) ou lève une erreur (5.4, point 20)
 //   GfsLink.onDelete(fn), GfsLink.onDuplicate(fn)   // GFS met à la corbeille ou copie un fichier de l'app qui tient à plus qu'une ligne (un formulaire : sa section, sa table, son lien) : fn({ fichier, raison | nom }) rend { fait, dit? } | { id, nom?, dit? } (5.4, points 10 et 11)
+//   GfsLink.openSettings({ section }), openApps(), openApp(id), showFile({ app, id, type }), reload(), createPlaces()   // les boutons « jamais d'impasse » (js/gfs-redirections.js, 5.4 points 23 à 28)
 //   GfsLink.onClose(fn)                          // GFS va remplacer l'app par une autre (fenêtre des apps, fichier d'une autre app, lien) : fn({ raison }) enregistre ce qui attend ou pose sa question (Enregistrer, Abandonner, Annuler), puis rend vrai si l'app peut partir, faux si la personne reste (5.4, point 3)
 //   GfsLink.onStay(fn)                           // GFS dit « tu restes » : l'app avait répondu oui à `fermer`, la personne est revenue : fn({ raison }) reprend ce que `fermer` a arrêté (verrou, exécution) et rend vrai (5.4, point 3)
 // `choose` et `openFile` sont les liens entre apps : l'app garde la clé { app, id, type } que `choose` rend (le nom n'est qu'une étiquette) et la rend à `openFile` ; un fichier disparu rejette `openFile`
@@ -63,9 +64,9 @@ import { normalizeChosenPerson, normalizeCreated, normalizeDirectories, normaliz
 import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
+import { createRedirections } from './gfs-redirections.js';
 
 once('gfs-link', import.meta.url);
-
 const CONTRACT = 0;                              // le contrat que parle l'app, celui de son manifeste (contrats 5.1, point 1)
 const CONTEXT_TIMEOUT_MS = 5000;                 // 5.1, point 4 : l'app attend `contexte` 5 secondes au plus
 const STORAGE_KEY = /^[A-Za-z0-9_.:-]{1,64}$/;   // 5.3, point 2 : la forme d'une clé, la même seule et dans GFS
@@ -78,9 +79,7 @@ const text = value => (typeof value === 'string' ? value : '');
 const copy = value => (value == null ? null : structuredClone(value));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const validKey = key => typeof key === 'string' && STORAGE_KEY.test(key);
-
 const isBlob = value => typeof Blob !== 'undefined' && value instanceof Blob;
-
 // `importation: { valeur, fichier }` (raison `importer`) et `lecture: { id, fichier }` (raison `lire`) : le `File` que la personne a choisi ou que GFS a téléchargé, gardé tel qu'il est arrivé (il ne se
 // copie pas). Sans un vrai `File` ou `Blob`, la clé n'est pas gardée : mieux vaut qu'elle manque que de faire croire à l'app qu'elle a un fichier.
 const normalizeImportation = raw => (isObject(raw) && isBlob(raw.fichier) ? { valeur: text(raw.valeur), fichier: raw.fichier } : null);
@@ -486,7 +485,7 @@ function deposit(link, request) {
 function fabricate(link, asked) {
   if (!link.hosted) return Promise.reject(new Error('GFS absent'));
   const args = fabricationArgs(asked);
-  if (!args) return failure('fabriquer : { app, modele, format (png ou pdf), table, lignes (des numéros), periode? { du, au, libelle }, nom? } est attendu', 'GFS_REFUSE');
+  if (!args) return failure('fabriquer : { app, modele, format (png ou pdf), table, lignes (des numéros), periode? { du, au, libelle }, nom?, valeurs? (des textes) } est attendu', 'GFS_REFUSE');
   return call(link, 'fabriquer', args).then(normalizeFabricated);
 }
 
@@ -573,6 +572,7 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     directories: () => directories(link),
     places: () => places(link),
     createDirectory: () => createDirectory(link),
+    ...createRedirections(link, { call, shared, failure, normalizeKey }),
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     fabriquer: request => fabricate(link, request),
