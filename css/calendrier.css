@@ -318,9 +318,22 @@ button.cal-agenda-date:hover { background: var(--surface); }
 .cal-gantt-piste { display: grid; grid-template-columns: repeat(var(--cal-n), minmax(0, 1fr)); }
 .cal-gantt-case { grid-row: 1; grid-column: var(--cal-col); }
 .cal-gantt-case + .cal-gantt-case { border-left: 1px solid var(--border); }
-.cal-gantt-barre { grid-row: 1; grid-column: var(--cal-col) / span var(--cal-span); align-self: center; margin: 3px 2px; padding: 1px 6px; min-width: 0; min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.cal-gantt-barre { position: relative; grid-row: 1; grid-column: var(--cal-col) / span var(--cal-span); align-self: center; margin: 3px 2px; padding: 1px 10px; min-width: 0; min-height: 18px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-weight: 600; background: var(--cal-fond, var(--accent-soft)); color: var(--cal-texte, var(--accent-ink)); border-left: 3px solid var(--cal-texte, var(--accent)); border-radius: var(--radius-xs, 4px); cursor: grab; }
 .cal-gantt-barre:hover { filter: brightness(.96); }
 .cal-gantt-barre:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-gantt-barre.cal-grise { cursor: default; }
+/* Les poignées (une à chaque bout, vues sans survol : on ne devine pas qu'une barre s'étire) : la barre suit le jour sous le curseur pendant le geste (.cal-gantt-etire). */
+.cal-gantt-poignee { position: absolute; top: 0; bottom: 0; width: min(8px, 33%); cursor: ew-resize; touch-action: none; }
+.cal-gantt-poignee-debut { left: 0; }
+.cal-gantt-poignee-fin { right: 0; }
+.cal-gantt-poignee::after { content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 10px; margin: -5px 0 0 -1px; border-radius: 1px; background: var(--cal-texte, var(--accent-ink)); opacity: .45; }
+.cal-gantt-barre:hover .cal-gantt-poignee::after, .cal-gantt-barre:focus-visible .cal-gantt-poignee::after, .cal-gantt-poignee:hover::after, .cal-gantt-etire .cal-gantt-poignee::after { opacity: 1; }
+.cal-gantt-etire { cursor: ew-resize; box-shadow: var(--shadow-float); }
+/* Le titre d'une barre trop courte pour le porter, posé à côté d'elle (gantt-etiquette.js) : caché tant que la mesure ne l'a pas demandé, il prend le reste de la piste, à droite de la barre
+   ou à sa gauche (.cal-gantt-etq-gauche) ; le titre de la barre devient transparent (il reste là pour la mesure). */
+.cal-gantt-etiquette { display: none; grid-row: 1; grid-column: calc(var(--cal-fin) + 2) / -1; align-self: center; min-width: 0; padding: 0 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; color: var(--text); cursor: pointer; }
+.cal-gantt-deborde .cal-gantt-etiquette { display: block; }
+.cal-gantt-deborde .cal-gantt-barre { color: transparent; }
+.cal-gantt-etq-gauche .cal-gantt-etiquette { grid-column: 1 / calc(var(--cal-debut) + 1); justify-self: end; text-align: right; }
 @container cal (max-width: 560px) { .cal-gantt { --cal-gantt-nom: 120px; } }

@@ -1,10 +1,12 @@
 // La vue Gantt (idée du porteur de Calendrier+ du 02/12/2026) : à gauche le titre de chaque événement, à droite les jours du mois en colonnes et sa barre du début à la fin ; les
-// événements groupés par catégorie. Une barre s'ouvre au clic ou à Entrée, se glisse sur un autre jour de sa ligne, ou se décale d'un jour au clavier (Alt + ← / →) ; le calcul est
-// celui du noyau (deplacement.js), refusé par l'hôte elle revient. Aucun rôle de tableau : chaque ligne est un groupe, chaque barre un bouton qui dit ses dates.
+// événements groupés par catégorie. Une barre s'ouvre au clic ou à Entrée, se glisse sur un autre jour de sa ligne, ou se décale d'un jour au clavier (Alt + ← / →) ; ses deux poignées
+// (et Maj + ← / →, Maj + Alt + ← / →) changent la fin ou le début (gantt-bords.js) ; un titre trop long pour la barre se pose à côté d'elle (gantt-etiquette.js). Le calcul est celui du
+// noyau (deplacement.js), refusé par l'hôte elle revient. Aucun rôle de tableau : chaque ligne est un groupe, chaque barre un bouton qui dit ses dates.
 import { h } from '../lien-kit.js';
 import { ajouterJours, estWeekEnd } from '../noyau/dates.js';
 import { libelleJour, nomCourt, numeroDuJour } from '../noyau/format.js';
 import { joursDuGantt, lignesDuGantt } from '../noyau/gantt.js';
+import { ajouterPoignees, bordAuClavier } from './gantt-bords.js';
 import { accepterDepots, rendreGlissable } from './glisser.js';
 
 const classesDuJour = (ctx, jour) => [estWeekEnd(jour) ? 'cal-gantt-we' : '', jour === ctx.aujourdhui() ? 'cal-gantt-aujourdhui' : ''].filter(Boolean).join(' ');
@@ -16,9 +18,10 @@ function entete(ctx, jours) {
   return h('div', { class: 'cal-gantt-entete', 'aria-hidden': 'true' }, h('div', { class: 'cal-gantt-coin' }, ctx.t('cal.ganttEvenement')), h('div', { class: 'cal-gantt-jours' }, cases));
 }
 
-// Alt + ← / → : un jour plus tôt ou plus tard, par le même chemin qu'un glisser (le jour saisi est le début, le dépôt le jour d'à côté).
+// Alt + ← / → : un jour plus tôt ou plus tard, par le même chemin qu'un glisser (le jour saisi est le début, le dépôt le jour d'à côté). Avec Maj en plus, c'est le début qui change
+// (gantt-bords.js).
 function decalerAuClavier(ctx, evenement, touche) {
-  if (!touche.altKey || (touche.key !== 'ArrowLeft' && touche.key !== 'ArrowRight')) return;
+  if (!touche.altKey || touche.shiftKey || (touche.key !== 'ArrowLeft' && touche.key !== 'ArrowRight')) return;
   touche.preventDefault();
   ctx.glisse.courant = { id: evenement.id, jourSaisi: evenement.debut };
   ctx.deposer(ajouterJours(evenement.debut, touche.key === 'ArrowLeft' ? -1 : 1));
@@ -39,11 +42,14 @@ function barre(ctx, ligne, jours, piste) {
       click: () => ctx.ouvrir(evenement.id, element),
       keydown: touche => {
         if (touche.key === 'Enter' || touche.key === ' ') { touche.preventDefault(); ctx.ouvrir(evenement.id, element); return; }
-        if (modifiable) decalerAuClavier(ctx, evenement, touche);
+        if (modifiable && !bordAuClavier(ctx, evenement, touche)) decalerAuClavier(ctx, evenement, touche);
       },
     },
   }, evenement.titre || ctx.t('cal.sansTitre'));
-  if (modifiable) rendreGlissable(element, { id: evenement.id, jours, zone: piste, glisse: ctx.glisse });
+  if (modifiable) {
+    ajouterPoignees(ctx, element, { ligne, jours, piste });   // avant le glisser : son écouteur de dragstart passe le premier
+    rendreGlissable(element, { id: evenement.id, jours, zone: piste, glisse: ctx.glisse });
+  }
   ctx.appliquerCouleur(element, evenement);
   return element;
 }
@@ -51,8 +57,12 @@ function barre(ctx, ligne, jours, piste) {
 function ligneDuGantt(ctx, ligne, jours) {
   const { evenement } = ligne;
   const cases = jours.map((jour, i) => h('div', { class: `cal-gantt-case ${classesDuJour(ctx, jour)}`.trim(), 'aria-hidden': 'true', dataset: { jour }, vars: { '--cal-col': i + 1 } }));
-  const piste = h('div', { class: 'cal-gantt-piste' }, cases);
-  piste.append(barre(ctx, ligne, jours, piste));
+  const piste = h('div', { class: 'cal-gantt-piste', vars: { '--cal-debut': ligne.colDebut, '--cal-fin': ligne.colFin } }, cases);
+  const element = barre(ctx, ligne, jours, piste);
+  // Le titre en entier, à côté de la barre quand elle est trop courte pour le porter (la feuille le cache, et gantt-etiquette.js le montre après la mesure) ; la barre le dit déjà aux
+  // lecteurs d'écran.
+  const etiquette = h('span', { class: 'cal-gantt-etiquette', 'aria-hidden': 'true', on: { click: () => ctx.ouvrir(evenement.id, element) } }, evenement.titre || ctx.t('cal.sansTitre'));
+  piste.append(element, etiquette);
   accepterDepots(piste, jours, ctx.glisse, {
     survol: jour => cases.forEach(c => c.classList.toggle('cal-survol', c.dataset.jour === jour)),
     depose: jour => ctx.deposer(jour),

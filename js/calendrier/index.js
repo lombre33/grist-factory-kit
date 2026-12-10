@@ -5,7 +5,7 @@
 // Rend { element, definir, aller, aujourdhui, naviguer, changerVue, basculerPlateau, etat, detruire }. Le module ne parle jamais à Grist : il reçoit des lignes ({ id, titre, debut, fin,
 // avecHeure, statut, couleur, responsables, modifiable, categorie, lieu }, dates en AAAA-MM-JJ ou AAAA-MM-JJTHH:mm) et rend des gestes par les rappels, que l'hôte exécute (docs/plan.md,
 // section 3). `categorie` et `lieu` (des textes, facultatifs) s'écrivent sur les cartes et dans la Liste.
-//   onOuvrir(id, { ancre }) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient) · onAjouter({ debut, titre }) -> promesse
+//   onOuvrir(id, { ancre }) · onDeplacer({ id, debut, fin }) -> promesse (refusée ou `false` : l'événement revient ; elle porte aussi un bloc étiré et un bord de barre du Gantt tiré) · onAjouter({ debut, titre }) -> promesse
 //   onCreer({ debut, fin, ancre }) -> promesse (options.saisie : 'hote') · onEtat({ vue, jourCourant, titre, debut, fin, sansDate, plateau, vues })
 // options : debutSemaine (1 = lundi), vue ('mois' | 'semaine' | 'jour' | 'annee' | 'liste' | 'gantt' | 'personnalisee'), jourCourant, langue ('fr' | 'en'), maintenant (horloge injectée), lectureSeule, maxPistes,
 //   barre (false : l'hôte dessine la barre), saisie ('hote' : l'hôte ouvre sa propre bulle de création, par onCreer), plageHoraire ({ debut: 8, fin: 20 }), weekEnds (false : la
@@ -16,7 +16,7 @@
 import { h } from './lien-kit.js';
 import { creerTraduction } from './textes.js';
 import { aujourdhui as aujourdhuiDe, estJour, joursVisiblesValides } from './noyau/dates.js';
-import { deplacer } from './noyau/deplacement.js';
+import { deplacer, redimensionner } from './noyau/deplacement.js';
 import { deplacerHoraire, etirerHoraire, plageValide } from './noyau/horaire.js';
 import { normaliser } from './noyau/evenements.js';
 import { formatHeure, titreDeLaPeriode } from './noyau/format.js';
@@ -27,6 +27,7 @@ import { construireBarre } from './vue/barre.js';
 import { construireCartes } from './vue/cartes.js';
 import { construireAnneeEnCartes, construireMoisEnCartes } from './vue/cartes-periode.js';
 import { construireGantt } from './vue/gantt.js';
+import { ajusterEtiquettes } from './vue/gantt-etiquette.js';
 import { construireListe } from './vue/liste.js';
 import { HEURE_AU_DEFILEMENT, placerMaintenant } from './vue/horaire.js';
 import { construirePlateau } from './vue/plateau.js';
@@ -91,8 +92,16 @@ function creerDeplacements({ rappels, glisse, lectureSeule, lire, surcharger, re
     const resultat = evenement ? etirerHoraire(evenement, jour, minuteFin) : null;
     if (resultat) avecRetour(resultat); else redessiner();
   };
+  // Tirer le début ou la fin d'une barre du Gantt (poignées, Maj + flèche) : le calcul est celui du noyau, l'effet est immédiat, refusé par l'hôte la barre revient.
+  const redimensionnerBord = (id, bord, jour) => {
+    if (lectureSeule()) return;
+    const evenement = lire().evenements.find(e => String(e.id) === String(id));
+    const resultat = evenement ? redimensionner(evenement, bord, jour) : null;
+    if (resultat) avecRetour(resultat); else redessiner();
+  };
   return {
     etirer,
+    redimensionner: redimensionnerBord,
     deposer: jour => deposerAvec((evenement, enCours) => deplacer(evenement, enCours.jourSaisi, jour)),
     deposerHoraire: (jour, minute) => deposerAvec((evenement, enCours) => deplacerHoraire(evenement, enCours.saisi || { jour: enCours.jourSaisi || jour, minute: 0 }, { jour, minute })),
   };
@@ -169,6 +178,7 @@ function creerRendu(element, ctx) {
     element.replaceChildren(...[barre, avis, h('div', { class: 'cal-milieu' }, h('div', { class: `cal-principal cal-vue-${etat.vue}${cartes ? ' cal-mode-cartes' : ''}` }, principal), plateau), flottant].filter(Boolean));
     if (retrouver) { const cible = element.querySelector(retrouver); if (cible) cible.focus(); }
     remettre();
+    if (etat.vue === 'gantt') ajusterEtiquettes(element);   // le titre d'une barre trop courte se pose à côté : il faut que la vue soit dans la page pour le mesurer
     const heures = element.querySelector('.cal-heures');
     if (heures) {
       const etiquette = element.querySelector('.cal-etiquette');
@@ -189,7 +199,9 @@ function creerRendu(element, ctx) {
     }
   }
 
-  const observateur = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (mesurer() && mesurer() !== hauteurLigne) rendre(); }) : null;
+  // La taille change : la grille du mois redessine quand le nombre de barres qui tiennent change ; le Gantt repose seulement les titres trop longs à côté de leur barre.
+  const observateur = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(() => { if (ctx.etat.vue === 'gantt') ajusterEtiquettes(element); else if (mesurer() && mesurer() !== hauteurLigne) rendre(); }) : null;
   if (observateur) observateur.observe(element);
   // L'heure avance : la ligne suit ; le jour change (minuit passé) : le calendrier se redessine, pour que la colonne et la case d'aujourd'hui suivent aussi.
   let jourVu = ctx.aujourdhui();
@@ -276,6 +288,7 @@ export function creerCalendrier(rappels = {}) {
     plage: () => plageValide(options.plageHoraire),
     ecrireHeure: minutes => formatHeure(minutes, traduction.language, options.formatHeure),
     etirer: deplacements.etirer,
+    redimensionner: deplacements.redimensionner,
     peutAjouter: () => typeof (parHote() ? rappels.onCreer : rappels.onAjouter) === 'function' && !options.lectureSeule,
     ouvrir: (id, ancre) => { if (typeof rappels.onOuvrir === 'function') rappels.onOuvrir(id, { ancre }); },
     ajouter: async demandeAjout => { if (await rappels.onAjouter(demandeAjout) === false) throw new Error('refusé'); },

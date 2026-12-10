@@ -59,7 +59,7 @@ export const TEXTES = {
   'cal.gantt': { fr: 'Gantt', en: 'Gantt' },
   'cal.ganttEvenement': { fr: 'Événement', en: 'Event' },
   'cal.ganttVide': { fr: 'Rien ce mois-ci.', en: 'Nothing this month.' },
-  'cal.ganttDecaler': { fr: 'glissez la barre, ou Alt + ← / → pour la décaler d\'un jour', en: 'drag the bar, or Alt + ← / → to shift it by a day' },
+  'cal.ganttDecaler': { fr: 'glissez la barre pour la déplacer, ou un de ses bords pour changer le début ou la fin · Alt + ← / → la décale d\'un jour, Maj + ← / → change la fin, Maj + Alt + ← / → le début', en: 'drag the bar to move it, or one of its edges to change the start or the end · Alt + ← / → shifts it by a day, Shift + ← / → changes the end, Shift + Alt + ← / → the start' },
   'cal.ecartees': { fr: '{n|Une tâche écartée : date illisible ou fin avant le début|{n} tâches écartées : date illisible ou fin avant le début}', en: '{n|One task left out: unreadable date or end before start|{n} tasks left out: unreadable date or end before start}' },
 };
 
