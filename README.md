@@ -324,6 +324,31 @@ calendrier.definir({ lignes, options });     // à rappeler à chaque changement
 
 - **Les répétitions** (0.48.0 ; `js/calendrier/noyau/repetitions.js` et `fuseaux.js`) : la règle des événements qui se répètent, reprise de Calendrier+ pour que l'app et GFS comptent avec le même code. `regleDe(valeur)` lit une cellule « Répétition » (un choix : « Chaque semaine », « Toutes les 2 semaines », « Jours ouvrés »… en français ou en anglais, ou une règle RRULE écrite à la main : `FREQ` jour, semaine, mois ou année, `INTERVAL`, `COUNT`, `UNTIL`, `BYDAY`, `BYMONTHDAY`, `BYMONTH`) : `null` quand elle est vide, `{ key, rrule, text }` quand elle est lue, `{ …, inconnue: true }` pour un texte qu'elle ne lit pas. `occurrences(evenement, { to, max })` et `deplierSerie` déplient les débuts d'un événement `{ start, rrule, exdates, rdates }` (heures murales) jusqu'au jour `to` ; `deplierSerie` dit aussi `coupe` quand une limite a arrêté le dépliage. `intervallesDeSerie({ debut, fin, fuseau, regle, jusquau }, { de, a })` rend les passages d'une série sur une fenêtre, en instants (secondes UTC) : l'heure murale du premier passage est gardée dans le fuseau, donc une réunion de 14 h reste à 14 h après le changement d'heure ; `complet: false` quand une limite a coupé (il peut manquer des passages : ne jamais en conclure qu'une salle est libre) ; `null` pour une règle que le noyau ne lit pas. Aucune écriture, aucun Grist.
 
+## Le module graphique
+
+Les graphiques que Grist-BI dessine et que Publipostage+ prendra à la place de Plotly : un seul module, écrit dans le dépôt de Grist-BI (`js/graphique/`) puis rangé ici à sa demande (0.50.0). L'hôte lui donne ECharts (le kit n'importe aucune bibliothèque), la langue, le thème et les lignes ; le module rend un graphique, une image PNG ou un modèle de graphique Office, et un panneau « Ajouter une visualisation » pour en créer.
+
+```html
+<link rel="stylesheet" href="kit/css/tokens.css">
+<link rel="stylesheet" href="kit/css/graphique.css">   <!-- après tokens.css : la feuille du panneau -->
+```
+```js
+import { creerGraphique, FORMES_DESSINEES } from './kit/js/graphique/index.js';
+import { creerPanneau } from './kit/js/graphique/panneau.js';
+
+const graphique = creerGraphique({ echarts, langue: 'fr', theme });   // echarts : celui que GFS donne (`GfsLink.library('echarts')`) ; theme : { texte, texteDiscret, fond, grille } en #rrggbb, lus sur vos jetons
+const { ok, vue, raison } = graphique.monter(element, { definition, source: { lignes, colonnes, reglages } });
+vue.mettre({ definition, source });   // redessine seulement si l'un des deux a changé de référence ; vue.detruire() libère l'instance
+```
+
+- **La définition** (version 2, `js/graphique/definition.js`) est un objet JSON : `{ v: 2, type, table, dimension, aggFn, measure, … }`. Neuf formes sont dessinées (`FORMES_DESSINEES` : `bar`, `line`, `pie`, `scatter`, `combo`, `funnel`, `waterfall`, `histogram`, `radar`) ; `lireDefinition(brut)` la lit avec méfiance (un champ inconnu est dit dans `ignores`, jamais perdu en silence) et `ecrireDefinition` la rend telle qu'on l'enregistre.
+- **Un refus** a toujours la forme `{ ok: false, raison }` avec un code stable (`dessin`, `invalide`, `v1`, `colonne`, `vide`, `volume`, `moteur`, `element`) : l'hôte grise avec son texte (`panneau-refus.js` en donne un pour chaque code), le module n'écrit pas de message.
+- **L'image et le modèle Office** : `graphique.image(definition, source, { largeur, hauteur, ratio, element })` rend un PNG dessiné dans un élément détaché que l'hôte donne (instance et toiles libérées) ; `graphique.modeleOffice(definition, source)` rend le modèle neutre d'un graphique Word, PowerPoint ou Excel (`image-seule` pour les formes qui n'en ont pas).
+- **Le panneau** : `creerPanneau({ graphique, onAjouter(definition, { table }), onAnnuler })` rend `{ element, definir({ source: { tables, charger(id) }, langue, theme, definition? }), focaliser, redimensionner, detruire }` ; `definition` ouvre le panneau pour modifier. L'hôte donne les tables et de quoi lire leurs lignes, le panneau rend une définition que l'hôte enregistre.
+- **Les rapports de Grist-BI** : `lireRapport(ligne)` lit une ligne de `BI_Dashboard_Config` (les trois formes historiques) ; Publipostage+ lit cette table elle-même (son manifeste le déclare), Grist-BI la lui laisse.
+- **Le module ne parle jamais à Grist**, ni à la fenêtre : il ne prend au kit que `h` et `createI18n` (`js/graphique/lien-kit.js`), n'importe aucune bibliothèque, et sa feuille ne porte que des jetons. `test/graphique-hygiene.test.mjs` le garde ; les essais du module (`test/graphique-*.test.mjs`) sont ceux de Grist-BI qui ne comparent rien à son code, ses comparaisons restent chez lui.
+- **Mesuré** (GFS, 10/12) : les neuf formes et le panneau dans un vrai Grist à 700 × 400, à la souris et au clavier, en clair et en sombre, en français et en anglais, sous une politique `style-src 'self'` (aucun refus), le contraste de chaque texte du panneau à 4,5:1.
+
 ## Le moteur de partage entre documents
 
 Le moteur de Sync+ (« Synchro Grist »), qui envoie des tables d'un document Grist à un autre (une fois, ou tenu à jour par webhook) et les reçoit : la table technique `Synchro`, les journaux de réception, les règles d'accès, les pièces jointes, les codes d'invitation. **Une copie à un commit** (`js/synchro/`, repris de `js/engine/` de Sync+ par `outils/reprendre-synchro.mjs`) : le choix du porteur est de l'intégrer, pas de le refaire. Il ne dessine rien, ne lit ni `document`, ni `window`, ni le global `grist`, n'importe rien hors de lui, et ne parle à Grist que par un `port` que l'hôte lui donne.
@@ -419,6 +444,10 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | `css/calendrier.css` | La feuille du calendrier : des jetons seulement, aucune couleur ni `z-index` en dur. À charger après `tokens.css`. |
 | `js/calendrier/index.js` | `creerCalendrier(rappels)` : le calendrier (ci-dessus). Son noyau (`noyau/` : dates civiles, événements, placement des barres, blocs horaires, déplacement) ne connaît ni le DOM ni Grist ; ses vues sont dans `vue/`, ses textes dans `textes.js`. |
 | `js/calendrier/lien-kit.js` | Le seul fichier du calendrier qui importe le reste du kit : `h` et `createI18n`. |
+| `css/graphique.css` | La feuille du panneau « Ajouter une visualisation » : des jetons seulement, aucune couleur ni `z-index` en dur. À charger après `tokens.css`. |
+| `js/graphique/index.js` | L'API du module graphique (ci-dessus) : `creerGraphique`, `lireDefinition`, `ecrireDefinition`, `lireRapport`, `FORMES_DESSINEES`, les palettes. Une cinquantaine de fichiers par sujet (`forme-*.js`, `option-*.js`, `serie-*.js`, `panneau-*.js`), tous sous 600 lignes. |
+| `js/graphique/panneau.js` | `creerPanneau(rappels)` : le panneau « Ajouter une visualisation ». |
+| `js/graphique/lien-kit.js` | Le seul fichier du module graphique qui importe le reste du kit : `h` et `createI18n`. |
 | `js/synchro/index.js` | `startEngine({ port, prefix })`, `ENGINE_VERSION`, `PORT_SHAPE`, `TABLE_PREFIX_RULE` : le moteur de partage entre documents (ci-dessus). Ses dossiers : `logic/` (la décision, sans effet), `source/` et `target/` (l'envoi et la réception), `acl.js`, `pages.js`, `exchange.js`, `form-link.js`, `errors.js`. |
 | `js/synchro/textes.js` | `TEXTES` : les textes `error.*`, `diag.*` et `recv.*` que le moteur demande à son hôte, en français et en anglais. |
 | `css/names-update.css` | La fenêtre de mise à jour des noms : des jetons seulement. À charger après `tokens.css` et `windows.css`. |
@@ -460,7 +489,7 @@ KIT_ONLY=couleur npm run test:navigateur   # seulement les essais dont le nom co
 
 Les essais du navigateur ouvrent `navigateur/page.html`, pour le sélecteur de couleur `navigateur/couleur.html`, pour le calendrier `navigateur/calendrier.html`, pour la mise à jour des noms `navigateur/noms.html` et pour le lien avec GFS `navigateur/gfs-hote.html` (le cadre de l'app isolé comme chez GFS), sous la politique de sécurité d'une app hébergée et rangent leurs captures dans `navigateur/captures/` (ou `KIT_CAPTURES`). Playwright est celui du dossier du dépôt (`npm i -D playwright`) ou, à défaut, celui du conteneur du cloud.
 
-Le kit tient les seuils de code de l'outil d'audit des widgets (`gwaudit`) : 600 lignes de code par fichier au plus, moins de 81 lignes par fonction, complexité 15 au plus. L'outil juge la surface qu'exécute `navigateur/page.html` ; pour le reste de `js/` (le calendrier, par exemple), la mesure par fonction de l'outil (`src/moteur/fonctions.js`) est passée sur tout `js/` : 496 fonctions, aucune au-dessus des seuils.
+Le kit tient les seuils de code de l'outil d'audit des widgets (`gwaudit`) : 600 lignes de code par fichier au plus, moins de 81 lignes par fonction, complexité 15 au plus. L'outil juge la surface qu'exécute `navigateur/page.html` ; pour le reste de `js/` (le calendrier et le module graphique, par exemple), la mesure par fonction de l'outil (`src/moteur/fonctions.js`) est passée sur tout `js/` : 496 fonctions, aucune au-dessus des seuils.
 
 ## Licence
 

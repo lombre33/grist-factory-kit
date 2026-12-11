@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { code, fichiersDe } from './sources.mjs';
 
-// Les fichiers de js/ (js/calendrier/ et ses sous-dossiers compris) et de css/.
+// Les fichiers de js/ (js/calendrier/, js/graphique/ et leurs sous-dossiers compris) et de css/.
 const sources = fichiersDe('js', /\.js$/);
 const sheets = fichiersDe('css', /\.css$/);
 const known = new Set(sources.map(({ file }) => file));
@@ -25,12 +25,14 @@ test('le kit n\'importe rien d\'extérieur : que des fichiers de js/, par des ch
   }
 });
 
-// Le calendrier est un module facultatif du kit : une app qui n'en veut pas ne le charge pas, et rien d'autre dans js/ ne dépend de lui.
-test('rien dans js/ hors js/calendrier/ n\'importe le calendrier', () => {
-  for (const { file, text } of sources.filter(({ file }) => !file.startsWith('js/calendrier/'))) {
-    for (const [, specifier] of text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)) assert.doesNotMatch(specifier, /calendrier\//, `${file} importe ${specifier}`);
-  }
-});
+// Le calendrier et le graphique sont des modules facultatifs du kit : une app qui n'en veut pas ne les charge pas, et rien d'autre dans js/ ne dépend d'eux.
+for (const [dossier, nom] of [['js/calendrier/', 'le calendrier'], ['js/graphique/', 'le module graphique']]) {
+  test(`rien dans js/ hors ${dossier} n'importe ${nom}`, () => {
+    for (const { file, text } of sources.filter(({ file }) => !file.startsWith(dossier))) {
+      for (const [, specifier] of text.matchAll(/^\s*(?:import|export)\s[^;]*?from\s+'([^']+)'/gm)) assert.ok(!new URL(specifier, `file:///${file}`).pathname.slice(1).startsWith(dossier), `${file} importe ${specifier}`);
+    }
+  });
+}
 
 test('aucun HTML construit par chaîne, aucun eval, aucune boîte du navigateur', () => {
   for (const { file, text } of sources) {

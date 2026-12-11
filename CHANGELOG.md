@@ -2,6 +2,16 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.50.0 : le module graphique de Grist-BI est rangé au kit (demande de Grist-BI, consigne 040 ; décision du porteur de GFS, 09/12/2026 : Plotly s'en va)
+
+Grist-BI a écrit le module dans son dépôt (`js/graphique/`, `css/graphique.css`) et demandé qu'on le range ici, comme le calendrier : Publipostage+ le prend à la place de Plotly. Rien ne change pour une app qui ne l'importe pas.
+
+- **`js/graphique/`** (48 fichiers) : `creerGraphique({ echarts, langue, theme })` (`monter`, `image`, `modeleOffice`), la définition v2 (`lireDefinition`, `ecrireDefinition`), `lireRapport`, les palettes, neuf formes dessinées (barres, courbe ou aire, secteurs, nuage de points, barres + courbe, entonnoir, cascade, histogramme, radar) et le panneau `creerPanneau` (« Ajouter une visualisation »). ECharts est donné par l'hôte.
+- **`css/graphique.css`** : la feuille du panneau, des jetons seulement.
+- **Deux chemins changés** dans `js/graphique/lien-kit.js` (`'../dom.js'`, `'../i18n.js'`), rien d'autre : les fichiers sont ceux de Grist-BI à `40d4e15`.
+- **Version dite à GFS** : `KIT_VERSION` (`js/violations-message.js`, le rapport de sécurité que l'app envoie) dit `0.50.0` ; la 0.49.0 disait encore `0.48.0` (`test/violations.test.mjs` le garde).
+- **Essais** : `test/graphique-hygiene.test.mjs` (mêmes règles que le calendrier, plus : aucune bibliothèque chargée par le module) ; `test/graphique-panneau.test.mjs` et `test/graphique-dessin.test.mjs`, repris de Grist-BI (ses comparaisons avec son propre code y restent) ; `hygiene.test.mjs` refuse qu'un autre fichier de `js/` importe le module.
+
 ## 0.49.0 : les boutons « jamais d'impasse » qui manquaient, et les `valeurs` de `fabriquer` (décision du porteur de GFS, 10/12/2026)
 
 Le porteur de GFS, sur sa carte « Ajouter au kit les boutons que trois apps demandent, au nom de « jamais d'impasse » ? » : « Tous, d'affilée ». Chaque phrase d'une app qui renvoie vers GFS (« la langue se choisit dans GFS », « ouvrez Calendar+ dans ce document », « déplacez le document depuis la liste », « rechargez la page », « créez la table des lieux ») a maintenant son bouton. Contrats de GFS 5.4, points 23 à 28 et 20.
