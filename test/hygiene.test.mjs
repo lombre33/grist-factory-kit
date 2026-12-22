@@ -64,11 +64,18 @@ test('chaque accès au stockage du navigateur est dans un try/catch', () => {
   }
 });
 
+// Dette datée (22/12/2026) : un fichier du moteur de Sync+ (copié tel quel, js/synchro/) qui dépasse les 600 lignes de code à son arrivée dans le kit. La liste ne peut que baisser : un fichier qui grandit, ou qui
+// passe sous 600 sans que sa ligne soit retirée, fait échouer l'essai. Le couper est l'affaire de Sync+ (consigne 009 de GFS) ; la copie du kit n'est pas retouchée ici.
+const DEBT = { 'js/synchro/target/loop.js': 803 };
+
 test('aucun fichier ne dépasse 600 lignes (le seuil de l\'outil d\'audit compte les lignes de code : celles-ci les comptent toutes, sauf le moteur de partage repris de Sync+, js/synchro/, dont seules les lignes de code sont comptées, comme l\'outil)', () => {
   for (const { file, text } of [...sources, ...sheets]) {
     const lines = file.startsWith('js/synchro/') ? code(text).split('\n').filter(line => line.trim()) : text.split('\n');
-    assert.ok(lines.length <= 600, `${file} : ${lines.length} lignes`);
+    const allowed = DEBT[file];
+    if (allowed === undefined) assert.ok(lines.length <= 600, `${file} : ${lines.length} lignes`);
+    else assert.ok(lines.length > 600 && lines.length <= allowed, `${file} : ${lines.length} lignes de code, la dette dit ${allowed} (au-dessus de 600 : elle peut baisser, jamais monter ; sous 600 : retirer sa ligne)`);
   }
+  for (const file of Object.keys(DEBT)) assert.ok(sources.some(source => source.file === file), `${file} n'existe plus : retirer sa ligne de la dette`);
 });
 
 test('chaque module dit en tête à quoi il sert (un commentaire avant le premier import)', () => {

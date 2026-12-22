@@ -69,12 +69,20 @@ const restOf = http => async (method, path, body) => {
 // propriétaire, l'origine du document) reste dans sa fermeture : un port créé a le sien.
 
 // Lectures SQL du document, avec les droits de la personne.
+// Un refus net de Grist (403 : la personne ne peut pas lire tout le document, donc pas de SQL pour elle) ne dépend pas de la
+// requête : il est retenu SQL_REFUSED_MS, sans rien redemander (mesuré : dix éditeurs redemandaient 105 fois en deux minutes).
+// Pas plus longtemps : un droit ou une règle d'accès peut changer en cours de session. Un autre refus (table absente, requête
+// invalide) ou un réseau muet ne retient rien.
+export const SQL_REFUSED_MS = 600000;
 function sqlPort(http) {
+  let refusedAt = null;
   // Une requête SQL de lecture sur le document, avec les droits de la personne (Grist la réserve à qui peut
   // lire tout le document) ; rend les lignes, ou null si Grist refuse (droits, table absente, requête invalide).
   async function querySql(query) {
+    if (refusedAt !== null && Date.now() - refusedAt < SQL_REFUSED_MS) return null;
     try {
       const response = await answer(http.request('GET', '/sql', { params: { q: query }, full: true }));
+      refusedAt = response.status === 403 ? Date.now() : null;
       return response.status >= 300 ? null : response.body.records.map(r => r.fields);
     } catch (e) {
       return null;
@@ -100,6 +108,27 @@ function sqlPort(http) {
   }
 
   return { querySql, selectRows, journalStats };
+}
+
+// Quelques lignes d'une table, par la route des enregistrements, avec les droits de la personne : `filter` ({ colonne: [valeurs] }, `id`
+// compris), `sort` (« -id » : la plus récente d'abord), `limit`. C'est la seule lecture partielle ouverte à qui ne peut pas tout lire
+// du document (ni /compare ni /sql pour lui : les règles du widget y suffisent, voir sqlPort) ; la recopie s'en sert pour savoir si un
+// envoi attend sans relire tout le journal (mesuré, journal de 11 Mo vu d'un éditeur : 14 octets en 50 ms contre 11 Mo). Les lignes
+// sont rendues comme par fetchRows (colonnes cachées comprises), sauf une cellule de formule en erreur, que cette route rend vide.
+// Null si Grist refuse ou ne répond pas : l'appelant fait alors sans (il lit la table entière).
+const TABLE_ID = /^[A-Za-z_][A-Za-z0-9_]*$/;
+function recordsPort(http) {
+  async function pickRows(tableId, { filter = null, sort = '', limit = 0 } = {}) {
+    if (!TABLE_ID.test(tableId)) return null;
+    const params = { hidden: 'true', ...(filter ? { filter: JSON.stringify(filter) } : {}), ...(sort ? { sort } : {}), ...(limit ? { limit } : {}) };
+    try {
+      const response = await answer(http.request('GET', `/tables/${tableId}/records`, { params, full: true }));
+      return response.status >= 300 ? null : response.body.records.map(r => ({ id: r.id, ...r.fields }));
+    } catch (e) {
+      return null;
+    }
+  }
+  return { pickRows };
 }
 
 // Comparaison de deux états du document.
@@ -306,6 +335,7 @@ function attachmentPort(http) {
 export function createRestPort({ docApi, http }) {
   const rest = restOf(http);
   const { querySql, selectRows, journalStats } = sqlPort(http);
+  const { pickRows } = recordsPort(http);
   const { docChanges } = changesPort(http);
   const { listWebhooks, isOwner, webhookConditions } = webhookListPort({ rest, docApi });
   const { postRows, postToHook } = directPort(http);
@@ -334,5 +364,6 @@ export function createRestPort({ docApi, http }) {
     publicRecords,
     publicAccess,
     shareInfo,
+    pickRows,
   };
 }

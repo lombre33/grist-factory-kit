@@ -273,7 +273,122 @@
 //         d'une pause d'office porte `why: 'journal'` (un hôte qui ne connaît que 'link' et 'slow' montre son texte général). Port,
 //         tables, codes et texte des formules inchangés. Un hôte qui montrait la carte « Réception supprimée » en montre une
 //         « Journal renommé » (sans bouton : retirer l'avis effacerait le lien) quand `renamedTo` n'est pas vide.
-export const ENGINE_VERSION = '5.1.0';
+// 5.2.0 (25 novembre 2026, issue d'un utilisateur de l'Alpha : « synchronisation de tables calculées (summary tables) » ; l'exclusion venait
+//         de `schemaFrom`, sans raison de sécurité) : une table de résumé de Grist peut être envoyée comme une table ordinaire. Ajouts, rien de
+//         retiré : `schemaFrom` rend `sourceTableIds` (toutes les tables visibles, résumés compris ; `tableIds`, les destinations possibles
+//         d'une CIBLE, ne change pas), `summary(table)` (`{ source, by }` ou null) et, par colonne d'un résumé, `summaryBy` et `summaryGroup`
+//         (la colonne `group`, liste des lignes du groupe, ne part jamais) ; `logic/summary.js` (`summaryActions`, `summaryKeyFormula`,
+//         `summaryMajleFormula`, `summaryTables`) et `source/summary.js` (`refuseSummaryExchange`, erreur `exchangeSummary`) ; `readTables(tables,
+//         schema)` compte la table que résume un résumé (lien public). **Constat** (Grist 1.7.22) : un résumé refuse toute colonne de données
+//         (« cannot add a non-formula column to a summary table »), donc ni la clé `id_sync` (UUID) ni `MajLe` (formule de déclenchement) ne
+//         peuvent y vivre : ce sont deux colonnes de FORMULE (clé = empreinte des valeurs du regroupement, MajLe = heure du recalcul de la
+//         ligne, formule qui lit la clé et les colonnes envoyées), que les formules de `Synchro` lisent comme les autres : **leur texte ne change
+//         pas** (`formulas-golden`). Pas d'Échange avec un résumé (rien à y écrire en retour : `startReturn` et `saveChosenExport` refusent) ; chaque
+//         ligne repart une fois à chaque chargement du document (Grist recalcule alors toutes les formules ; sans effet chez le destinataire). Un
+//         hôte dont le port bâtit son propre schéma sans `sourceTableIds` retombe sur `tableIds` (aucun résumé, comme avant). Port, tables, codes
+//         (`CODE_FORMAT` 2) et texte des formules de `Synchro` inchangés.
+// 5.3.0 (25 novembre 2026, audit de fiabilité demandé par le porteur : « pas d'erreur silencieuse, y compris en edge case ») : la recopie ne s'arrête
+//         plus sans le dire. Ajouts, rien de retiré : la boucle de recopie (`startAutoConsolidation`) survit à un `onChange` (le dessin de
+//         l'hôte) qui échoue, un passage en échec est gardé dans `state.failure` (`{ n, text, at }`, remis à null au premier passage
+//         réussi) avec un nouvel essai espacé (`retryDelay` : 10 s, 20 s, 40 s… 2 minutes ; `FAILURE_SHOWN` = 2 échecs avant de le dire),
+//         `onChange` est rappelé quand le dit change ; `logic/lost.js` : `unreadableJournals(schema, shares)` (un journal dont la note est
+//         effacée ou abîmée : le moteur ne le reconnaît plus, le formulaire reste publié et la SOURCE continue d'y déposer sans erreur) et
+//         `readLost` (`target/lost.js`) rend ces entrées en plus (`unreadable: true`). **Pour un hôte** : afficher `state.failure` s'il
+//         veut le dire (syncPlus : bandeau « La recopie des données reçues dans vos tables échoue ») et traiter `unreadable` comme une
+//         carte d'erreur sans bouton (le partage du formulaire est encore en service : ne pas l'effacer). Le comportement de la boucle
+//         change pour tout hôte : un passage qui échoue est réessayé de plus en plus tard (au plus toutes les 2 minutes) au lieu de
+//         toutes les 10 secondes ; un hôte dont le dessin échouait ne perd plus sa boucle. Port, tables, codes (`CODE_FORMAT` 2) et
+//         texte des formules de `Synchro` inchangés (`formulas-golden`).
+// 5.4.0 (26 novembre 2026, suite de l'audit de fiabilité du 25 : une modification perdue est dite) : le texte de la formule du lot change, d'où la
+//         mineure. Cas visé : un webhook coupé à la main dans Grist, une ligne modifiée, le webhook rallumé : Grist ne met rien en file pendant
+//         la coupure, la modification n'arrive jamais et rien ne le disait (le bilan ne compte que les clés). **SOURCE** : la formule du lot
+//         (ligne `lot`, hors Échange) ajoute à `bilan` la clé `r` : les `RECENT_MAX` (12) dernières lignes modifiées, `[début de clé (KEY_PREFIX,
+//         10 caractères), heure de MajLe]`, prises parmi les `RECENT_CANDIDATES` (24) lignes au `RecalculLe` le plus récent (`heapq.nlargest`) et
+//         passées au filtre de l'export ; la colonne `RecalculLe` (un nombre) est déjà lue sur toutes les lignes, `MajLe` (une date, lue cinq fois plus
+//         lentement par Grist) ne l'est que sur ces 24 lignes. **Mesuré** (vrai Grist 1.7.22, 10 000 lignes, écriture d'une cellule : 33 ms sans
+//         widget) : l'ancienne formule 50 à 58 ms, la nouvelle 59 à 60 ms (+2 à +9 ms) ; la piste d'un maximum de `MajLe` par seau de clés (lu sur toutes
+//         les lignes) ajoutait 90 à 130 ms et a été écartée (`tests/e2e/tools/probe-bilan-cost.mjs`). **CIBLE** (`logic/tally.js`) : `parseLot` lit `bilan.r`
+//         (entrées illisibles écartées, douze au plus), `planUnpack` rend `recent` par table ; `nextLate`, `lateEntries` gardent dans la note
+//         (`tally.<table>.late`, `{ début de clé: heure }`, `LATE_MAX` = 24) les lignes d'ici dont la dernière version est PLUS ANCIENNE que
+//         l'heure annoncée (jamais « différente » : une version peut dater après MajLe, Ctrl+Z, renvoi, petite table au chargement) ; une clé absente
+//         d'ici n'est pas en retard (c'est un manque, dit par le compte), une ligne partie de la SOURCE non plus ; `tallyGap` rend
+//         `{ late, keys }` quand le compte est bon, et `tallyDue` le dit au bout du même délai de grâce que le compte (`TALLY_GRACE_S`, 600 s de
+//         page ouverte). Pas d'alerte en Échange, par lien public, en archive, ni quand le bilan n'a pas de `r` (SOURCE d'avant : rien ne change
+//         pour elle ; une CIBLE d'avant ignore la clé `r`). **Pour un hôte** : `state.results.get(journal).tally[table]` peut valoir `{ late, keys }`
+//         au lieu de `{ expected, got, gap }` : le dire (syncPlus : `recv.late`). **Limites dites** : une modification perdue puis suivie de plus de
+//         douze autres avant qu'un lot n'arrive n'est vue que si un lot qui la porte arrive tant qu'elle est dans la fenêtre (elle reste ensuite dans la
+//         note) ; deux modifications d'une même ligne dans la même seconde ne se distinguent pas ; une annulation (Ctrl+Z) perdue n'est pas vue ; la
+//         détection demande la page de la CIBLE ouverte. Port, tables, codes (`CODE_FORMAT` 2) inchangés ; `formulas-golden` mis à jour.
+// 5.5.0 (14 décembre 2026, rattachement par une colonne commune : plus de doublon pour ce qui se lit pareil, et ceux qui restent sont dits) :
+//         Antoine (« certaines fois ça me crée des doublons alors que les valeurs semblent être les mêmes ») : trois causes, toutes rejouées
+//         (`tests/unit/engine-match.test.mjs`, `match-report.test.mjs`). (1) **Comparaison trop stricte** : `indexDest` rangeait les lignes d'ici sans clé
+//         par la valeur BRUTE de la colonne de rattachement ; une espace insécable ou finale, une espace de largeur nulle, un accent décomposé (NFD),
+//         une apostrophe courbe, une autre casse, un nombre contre le même nombre en texte donnaient une ligne de plus. `logic/match-key.js`
+//         (`matchKey`, `candidatePool`) : la valeur identique à l'octet d'abord, puis celle qui se lit pareil (NFKC, invisibles retirés, espaces
+//         réduites, casse, apostrophes et tirets typographiques) ; une valeur vide ne rattache jamais. (2) **Plusieurs lignes de la SOURCE pour une
+//         même valeur** : une seule ligne d'ici peut être rattachée, les autres sont ajoutées (inchangé, voulu) mais maintenant DIT (`matching.repeated`).
+//         (3) **Valeur corrigée après la première arrivée** (colonne de formule de la SOURCE vide ou différente au premier envoi) : le rattachement
+//         ne se fait qu'à l'arrivée d'une clé NOUVELLE ici (`!here`), la ligne arrive donc ajoutée, puis la valeur corrigée la met à jour elle seule : la
+//         ligne d'ici d'origine reste, deux lignes se lisent pareil. Rien ne se rattache après coup, **par choix** (une ligne d'ici qui partage
+//         une valeur sans en être le pendant, ou qui porte des données d'ici, serait perdue). `matchReport` (`logic/match-report.js`) le relève au
+//         passage (résultat de la table : `matching: { col, repeated, duplicates }`, null sans rattachement ou en Échange) ; `mergeActions` /
+//         `mergeDuplicates(journal, table)` (loop.js, sur clic d'un propriétaire après confirmation, jamais seul) gardent la ligne d'ici avec la clé et
+//         les valeurs reçues et retirent la ligne reçue. Pour un hôte : `state.results.get(journal).tables[…].matching` peut valoir cet objet (syncPlus :
+//         `recv.matching.*`). Port, tables, codes (`CODE_FORMAT` 2) et texte des formules de `Synchro` inchangés.
+// 5.6.0 (22 décembre 2026, Échange à plusieurs : modifications croisées et plusieurs partages sur la même table) :
+//         trois pertes rejouées dans un vrai Grist, toutes en Échange. (1) **La recopie changeait l'heure des versions reçues** : toute action
+//         après l'écriture d'une ligne (marques du journal) faisait recalculer la formule `MajLe`, qui prenait l'heure de la recopie : une
+//         saisie faite ailleurs entre-temps devenait « plus ancienne » et se perdait. Les heures sont réécrites en dernier (`keepTimes`).
+//         (2) **Deux exports en Échange sur la même table ne se relayaient pas**, et une suppression reçue de l'un effaçait la ligne : l'autre
+//         ne l'apprenait jamais. La ligne `echange` garde un historique `[heure, débuts de clé]` (lu par `origin` dans la formule du lot), et le
+//         document qui administre traite une table partagée comme à plusieurs (`copyContext().shared`). **Le texte des formules de `Synchro`
+//         change** (`formulas-golden` mis à jour) ; une ancienne valeur (un nombre) reste lue, et les formules se réécrivent à l'ouverture.
+//         (3) **Une saisie faite entre la lecture et l'écriture de la recopie était écrasée** : `unchangedGuard` fait échouer toute l'écriture
+//         si une ligne touchée n'a plus l'heure lue ; le passage suivant relit. Port, tables, codes (`CODE_FORMAT` 2) inchangés. Tous les
+//         documents d'un Échange doivent recharger la nouvelle version.
+// 5.7.0 (22 décembre 2026, audit externe, lot 1 : horloge du poste, verrous par document, refus de `/sql` retenu) :
+//         (1) **Un poste dont l'horloge retarde détruisait les envois reçus** (rejoué dans un vrai Grist : poste en retard de 20 minutes, la
+//         modification suivante était écartée comme « datée du futur », sa ligne effacée du journal, et un poste à l'heure ne la retrouvait
+//         plus). `planUnpack(…, { sure })` juge maintenant une ligne **dont la signature est vérifiée** (`checkSigned` rend `sure`, les numéros
+//         de ces lignes) à son heure d'arrivée, celle que Grist écrit lui-même dans le journal (`Sync_Recu`), plus les 600 s de `FUTURE_S` ;
+//         une ligne non vérifiée (réception sans clé) que seule l'horloge du poste refuse n'est **ni dépliée ni effacée** : elle attend
+//         (`HELD_MAX` = 1000 au plus, un jour d'écart au plus, `CLOCK_MAX_S`), un poste à l'heure la traite. Une version datée après sa propre
+//         arrivée reste rejetée. Le résultat porte `clock: { late, held }` (`clockNotice` : dit à partir de 120 s de retard, gardé une heure),
+//         que `state.results.get(journal).clock` rend à l'hôte (syncPlus : `recv.clock.late`, `recv.clock.held`), et `left` (lignes brutes pas
+//         encore lues). (2) **Verrous par document** : `withLock(nom, fn)` du moteur passe au port `nom:<12 premiers caractères de
+//         l'identifiant du document>` ; deux documents ouverts dans le même navigateur ne se font plus la queue. Le contrat du port ne change
+//         pas (il reçoit un nom, il le verrouille) ; un onglet resté sur le moteur d'avant et un onglet neuf ne partagent plus leurs verrous
+//         tant que le premier n'est pas rechargé. (3) `querySql` ne redemande pas `/sql` pendant dix minutes après un 403 (`SQL_REFUSED_MS`).
+//         Port, tables, codes (`CODE_FORMAT` 2) et texte des formules de `Synchro` inchangés (`formulas-golden` vert).
+// 5.8.0 (22 décembre 2026, audit externe, lot 2 : plusieurs postes sur la même CIBLE) :
+//         mesuré à l'audit, dans un vrai Grist 1.7.23 : Grist refuse `/compare` et `/sql` à qui ne peut pas tout lire du document, et les règles
+//         du widget suffisent à cela ; tout éditeur non propriétaire relisait donc chaque journal en entier (toutes les minutes au repos, 10 s
+//         tant que des lignes arrivent), chaque page dépliait et recopiait de son côté, et deux pages pouvaient déplier le même envoi.
+//         (1) **Fonction facultative du port, `pickRows(table, { filter, sort, limit })`** (`PORT_SHAPE.optional` : `setPort` ne l'exige pas, un
+//         port écrit pour la 5.7.0 est accepté ; `createRestPort` la donne) : quelques lignes d'une table, ou `null` si l'hôte ne sait pas.
+//         (2) **Coup d'œil** (`glance`, `openVerdict` de `logic/rhythm.js`) : la plus récente ligne ouverte du journal (`Sync_Applique` faux) dit
+//         si un passage est dû ; un journal n'est plus lu en entier tant que rien n'attend cette page, avec ou sans la comparaison de Grist.
+//         Une fois par minute, la page demande aussi les numéros qui suivraient la dernière ligne connue (`idsBeyond`) : rien n'est téléchargé
+//         au repos.
+//         (3) **Un journal lu en entier une seule fois par passage** (relecture des seules lignes nouvelles après le dépliage, marques reportées
+//         sur la copie de la page). (4) **Un seul poste déplie un envoi** (`claimActions` : le lot d'écritures du dépliage bascule d'abord
+//         `Sync_Applique` des lignes brutes qu'il retire ; Grist refuse tout le lot si un autre poste les a retirées). (5) **Un seul poste
+//         travaille, les autres lui laissent le pas** (`YIELD_MS`, une heure renouvelée) : une page sait qu'un autre poste recopie quand elle
+//         perd la course du dépliage, quand la ligne qu'elle attendait a été traitée sans elle (elle demande si **cette ligne** est encore
+//         ouverte : en flux continu, la plus récente ne dit rien), ou quand son passage trouve des lignes dépliées qu'elle n'a pas écrites
+//         (`otherWorks`, `yieldStep` : celle qui ne dépliait pas se retire sans rien déplier ; celle qui dépliait se retire au second croisement
+//         de suite). Elle prend la suite si une ligne reçue reste ouverte une minute (`TAKEOVER_MS`), ou une version dépliée et pas recopiée
+//         quinze secondes (`WAIT_MS`), et ne laisse alors plus le pas ; un passage demandé par la personne fait toujours le travail. Son écran
+//         attend l'accalmie (`calmRefresh`). Une recopie croisée avec le ménage d'un autre poste n'est pas une erreur (`OVERTAKEN`). Réception
+//         en lecture seule : la page d'un propriétaire ne laisse le pas à personne, celle d'un éditeur lui laisse toujours une minute
+//         (`looks.seats`). (6) Les propres
+//         écritures d'une page ne lui valent plus un passage de plus (`applyCount` du port du moteur, compté par `apply`). `noteTable` signale
+//         aussi un historique montré qui change (`historyShape`), pour l'écran d'une page qui n'a pas fait le travail. Diagnostic : `looking()`
+//         et le texte `diag.recv.look`. Rien n'est écrit autrement dans les documents hors la bascule de `Sync_Applique` d'une ligne brute
+//         dans l'action qui la retire (sans trace : la ligne part dans le même lot). Port (hors la fonction facultative), tables, codes
+//         (`CODE_FORMAT` 2) et texte des formules de `Synchro` inchangés (`formulas-golden` vert). Un hôte dont le port ne vient pas de
+//         `createRestPort` garde le rythme d'avant tant qu'il ne donne pas `pickRows`.
+export const ENGINE_VERSION = '5.8.0';
 
 // Version de l'application qui fait tourner le moteur : elle est écrite dans les codes d'invitation
 // et de réponse (qui s'en servent pour avertir d'un code plus ancien ou plus récent, voir

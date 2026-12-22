@@ -1,4 +1,4 @@
-> **Copie** du moteur de Sync+ (commit `e1f06ad`, moteur 5.1.0), reprise par `outils/reprendre-synchro.mjs` : ne pas la modifier ici sans le dire à Sync+ (consignes/sync/ dans GFS). Les textes de l'hôte sont dans `textes.js`.
+> **Copie** du moteur de Sync+ (commit `fbfa9de`, moteur 5.8.0), reprise par `outils/reprendre-synchro.mjs` : ne pas la modifier ici sans le dire à Sync+ (consignes/sync/ dans GFS). Les textes de l'hôte sont dans `textes.js`.
 
 # Le moteur de syncPlus (`js/engine/`)
 
@@ -54,7 +54,7 @@ startEngine({ port, prefix: '', version: '0.13.2' });   // une fois, avant tout 
 | Pièces jointes | `downloadAttachment`, `uploadAttachment` |
 | Webhooks (propriétaires) et envois directs | `listWebhooks`, `createWebhook`, `webhookConditions`, `setWebhookEnabled`, `renameWebhook`, `deleteWebhook`, `deleteWebhookWithNotice`, `clearWebhookQueue`, `postToHook`, `postRows` |
 | Document public, lu sans identifiant ; document d'une clé de formulaire | `publicRecords`, `publicAccess(base)` : le droit du lien public du document (`'viewers'`, `'editors'`, `''` s'il est fermé, `null` si Grist ne répond pas), `shareInfo(adresse)` : nom, identifiant, dossier et équipe du document que désigne la clé (requête anonyme à `…/api/s/<clé>`), `null` si la clé n'existe pas, une erreur `shareUnreadable` si Grist ne répond pas |
-| Environnement | `withLock(nom, fn)`, `text(clé, valeurs)` |
+| Environnement | `withLock(nom, fn)` : le moteur y passe un nom qui porte déjà le document (`gristsync-consolidation:<12 premiers caractères de l'identifiant>`), le port verrouille ce nom tel quel ; `text(clé, valeurs)` |
 | `page` | `visible()`, `busy()`, `onShow(fn)`, `onLeave(fn)` |
 | `prefs` | `read(nom)`, `write(nom, valeur)` : deux petites valeurs par navigateur (dernière visite d'un document, identifiant du navigateur), jamais une donnée de table |
 
@@ -63,7 +63,15 @@ nouvel état de départ et `tables` l'ensemble des tables touchées depuis `sinc
 d'état de départ, état que Grist ne connaît plus, table renommée, Grist muet). Un ensemble **vide** ne se rend que pour un
 état connu et sans changement : un état perdu ne doit jamais passer pour « rien n'a changé » (`tests/unit/doc-changes.test.mjs`).
 
-**Tout ce qui passe par REST est écrit une fois, dans `createRestPort`** (voir plus bas) : `selectRows`, `querySql`,
+**Fonction facultative, `pickRows(table, { filter, sort, limit })`** (`PORT_SHAPE.optional`, moteur 5.8.0) : quelques lignes d'une
+table, comme `fetchRows` les rend (un objet par ligne, `id` compris, colonnes cachées aussi), choisies par les valeurs de leurs
+colonnes (`filter` : `{ colonne: [valeurs] }`, `id` permis), rangées (`sort` : `'-id'`) et bornées (`limit`) ; **`null` dès que
+l'hôte ne sait pas** (refus, Grist muet). `setPort` ne l'exige pas : un port sans elle garde le rythme d'avant (un journal relu en
+entier chaque minute par une page qui ne peut pas tout lire du document). `createRestPort` la donne (route des enregistrements de
+Grist, avec les droits de la personne). C'est ce qui permet à la recopie de la CIBLE de ne lire qu'une ligne d'un journal tant que
+rien n'arrive, et de ne lire le journal entier qu'une fois par passage (voir « Recopie à plusieurs postes »).
+
+**Tout ce qui passe par REST est écrit une fois, dans `createRestPort`** (voir plus bas) : `selectRows`, `querySql`, `pickRows`,
 `journalStats`, `docChanges`, `isOwner`, les pièces jointes, les webhooks, les envois directs, `publicRecords`, `publicAccess`, `shareInfo`.
 Un hôte écrit `fetchRows`, `apply`, `readSchema`, `docIdentity`, `withLock`, `text`, `page`, `prefs`, et donne `http` à
 `createRestPort` pour le reste.
@@ -166,7 +174,12 @@ et des erreurs ; le moteur refuse :
   `codeNotCompared` avant toute écriture si `compared` n'est pas vrai (`mustCompare(invitation)` dit si la CIBLE doit le
   demander) ; la case à cocher est à l'écran, la règle est ici ;
 - une signature fausse (`checkSigned`), une clé publique remplacée en route (le code de contrôle change : `controlCode` y met
-  ce que chaque côté a lu). Essais : `tests/unit/engine-links.test.mjs`.
+  ce que chaque côté a lu). Essais : `tests/unit/engine-links.test.mjs` ;
+- une version datée du futur (`FUTURE_S`, 600 s). L'heure de référence d'une ligne dont la signature est vérifiée
+  (`checkSigned().sure`) est son **heure d'arrivée écrite par Grist** dans le journal (`Sync_Recu`), pas l'horloge du poste : un poste
+  qui retarde ne rejette plus rien. Une ligne non vérifiée que seule l'horloge du poste refuse n'est pas effacée : elle attend
+  (`HELD_MAX`, `CLOCK_MAX_S`). `state.results.get(journal).clock` (`{ late, held, at }`, en secondes et en lignes, absent quand le poste
+  est à l'heure) est à montrer par l'hôte. Essais : `tests/unit/engine-clock.test.mjs`, `journal.test.mjs`.
 
 Aussi sans écran : le contrôle des webhooks « tenus à jour » (`source/hook-check.js` : `checkHooks(webhooks)`, une
 vérification par heure et par destinataire, rend vrai si une fiche a changé ; `hookCheck(id)`, `personLabel(webhook)`) et le
@@ -351,6 +364,69 @@ SOURCE plus ancienne refuse de même la réponse d'une CIBLE à la forme 2 ; les
 touchée (les lots se lisent dans le journal). **Règle pour la suite** : un changement qui peut faire mal lire un journal à un moteur plus ancien, sans que
 le code change, relève `CODE_FORMAT` dans la même version, et le moteur passe à la majeure suivante. Essais : `tests/unit/codes.test.mjs`,
 `engine-links.test.mjs` (refus des deux côtés, texte français et anglais, rien d'écrit chez celui qui refuse).
+
+## Recopie à plusieurs postes (5.8.0)
+
+Plusieurs personnes ouvrent la page du widget de la même CIBLE : chacune fait tourner la même boucle (`startAutoConsolidation`). Avant la 5.8.0, une
+page qui ne peut pas tout lire du document (tout éditeur non propriétaire : Grist lui refuse `/compare` et `/sql`, et les règles du widget suffisent
+à cela) relisait chaque journal **en entier** toutes les minutes, 10 s tant que des lignes arrivaient ; chaque page dépliait et recopiait de son côté, et
+deux pages pouvaient déplier le même envoi (versions en double, deux fois plus d'actions dans l'historique de Grist). Ce qui a changé, sans rien changer
+à ce qu'une page seule recopie :
+
+- **Coup d'œil** (`glance`, `openVerdict` de `logic/rhythm.js`, avec `pickRows` du port) : la plus récente ligne **ouverte** du journal
+  (`Sync_Applique` faux : envoi pas encore déplié, ou version pas encore recopiée), une requête de quelques octets quand rien n'attend. Une ligne
+  ouverte inconnue de la page vaut un passage ; rien de neuf, pas de lecture. Toutes les 10 s tant que des lignes arrivent, puis toutes les 30 s
+  (`LOOK_IDLE_MS`) ; une fois par minute, le coup d'œil demande aussi les numéros de ligne qui suivraient la dernière que la page connaît
+  (`idsBeyond`, cent numéros : rien ne revient tant que le journal n'a pas grandi, donc rien n'est téléchargé au repos ; c'est ce qu'un autre poste
+  a déjà recopié). Trois coups d'œil sans réponse de suite : la page reprend dix minutes le rythme d'avant (`LOOK_OFF_MS`). Sans `pickRows` dans le
+  port : le rythme d'avant, toujours.
+- **Avec la comparaison de Grist** (`docChanges`, propriétaires) : les propres écritures de la page ne valent plus un passage de plus
+  (`applyCount`, `watch.own`), et un journal changé (un envoi arrivé, ou le travail d'un autre poste) se vérifie par un coup d'œil avant
+  toute lecture ; une destination retouchée à la main est relue tout de suite, comme avant.
+- **Un journal n'est lu en entier qu'une fois par passage** : après le dépliage, seules les lignes nouvelles sont relues (par leur numéro, 200 au
+  plus, `PICK_MAX` ; au-delà, relecture entière) ; les marques que le passage écrit sont reportées sur sa copie (`markedRows`).
+- **Un seul poste déplie un envoi** (`claimActions` de `logic/journal.js`) : le lot d'écritures du dépliage commence par basculer `Sync_Applique` de
+  chaque ligne brute qu'il va retirer ; si un autre poste les a retirées, Grist refuse **tout** le lot (une écriture qui change une ligne disparue) et
+  la page ne déplie rien (`RACED`). Vérifié dans Grist 1.7.23 ; un Grist qui ne refuserait pas ramènerait au comportement d'avant (versions en double,
+  sans perte : la recopie est sans effet la seconde fois).
+- **Un seul poste travaille, les autres lui laissent le pas** (`YIELD_MS`, une heure renouvelée à chaque preuve ; `looks.yields`). Une page sait
+  qu'un autre poste recopie quand (a) elle perd la course du dépliage (`RACED`), (b) la ligne ouverte qu'elle attendait a été traitée sans elle
+  (le coup d'œil demande si **cette ligne-là** est encore ouverte, par son numéro : dans un flux continu il y a toujours une ligne plus récente,
+  la plus récente ne dit donc rien), (c) son passage, après avoir lu le journal, y trouve des lignes dépliées plus récentes que tout ce que son
+  passage précédent a laissé (`otherWorks`, au sceau juste quand il y a une clé : une ligne posée par la clé du formulaire ne passe pas pour le travail
+  d'un poste ; seules comptent des lignes **dépliées**, `isUnpacked` : la ligne d'essai du lien, ni reçue ni dépliée, faisait attendre une minute le
+  tout premier envoi ; leurs sceaux sont vérifiés à part, `checkSeals` oubliant ceux des lignes qu'on ne lui montre pas). Dans le cas (c), `yieldStep` décide : la page qui ne dépliait pas se retire aussitôt, **sans rien déplier** ; celle qui dépliait
+  continue, et se retire si elle revoit le travail de l'autre deux passages de suite (`YIELD_STRIKES`). Sans cela, deux postes qui prenaient chacun
+  les envois arrivés depuis le passage de l'autre ne se croisaient jamais et lisaient tous deux le journal à chaque coup d'œil (mesuré : 37 Mo par
+  invité en 90 s de flux).
+- **Reprise** (`openVerdict`, `TAKEOVER_MS` 60 s, `WAIT_MS` 15 s) : une page qui laisse le pas attend une **ligne reçue** une minute, comptée
+  depuis qu'elle l'a vue ; encore ouverte passé ce délai (l'autre poste est parti ou caché), elle prend la suite. Une **version** dépliée par un autre
+  poste et pas recopiée n'attend que quinze secondes, pour toute page : l'autre poste est au milieu de son passage, ou il n'a pas le droit d'écrire
+  dans la table (un éditeur à qui une règle cache une colonne déplie mais ne recopie pas). Le passage d'une reprise ne laisse le pas à personne
+  (`looks.forced`) et la page ne compte plus sur l'autre poste (`looks.yields` effacé) ; de même tout passage que la personne demande
+  (`consolidateAll({ reread: true })` : « Synchroniser », retour sur la page, décision). Une page qui déplie redevient celle qui travaille.
+- **Recopie croisée** (`OVERTAKEN`, `marksGone`) : si un autre poste a recopié les mêmes versions et fait le ménage pendant le passage, Grist refuse
+  le lot (il marque une ligne disparue) : ce n'est pas une erreur, rien n'est écrit, la carte ne change pas, le passage suivant relit.
+- **Réception en lecture seule** (`looks.seats`) : seul un propriétaire y recopie. Sa page ne laisse le pas à personne ; celle d'un éditeur laisse
+  toujours une minute à une ligne reçue avant de la déplier (pour que sa carte dise ce qui attend, si aucun propriétaire n'a la page ouverte).
+- **Écran** : une page qui n'a pas fait le travail relit pour son affichage au plus une fois par minute (`scheduleRefresh`), et **pas tant qu'elle
+  laisse une ligne à un autre poste** (`calmRefresh` : deux coups d'œil de suite sans ligne laissée) : pendant un flux continu, sa carte attend
+  l'accalmie (ou le passage des cinq minutes) ; `looks.behind` : un passage qui s'est retiré demande ce rafraîchissement. `noteTable` signale un changement quand l'historique montré change (`historyShape`), pour
+  que l'hôte redessine.
+
+**Limites** : le poste qui travaille lit encore le journal en entier à chaque passage (un passage par coup d'œil tant que des envois arrivent), et la
+destination deux fois quand il y écrit (avant, pour décider, et après, pour les numéros de ligne et les retouches : `copyTable`) ; une
+page qui ne travaille pas le lit une fois par salve de changements, pour son écran (une fois par minute au plus), et sa carte ne suit pas pendant un
+flux sans pause ; quand le poste qui travaillait est parti, le premier envoi suivant attend une minute, une fois ; après une heure sans aucune
+preuve d'un autre poste, le premier envoi peut être lu par plusieurs pages ; le poste qui travaille est celui qui a déplié le premier, pas
+forcément celui d'un propriétaire (hors réception en lecture seule) ; une réception sans clé de signature ne distingue pas une ligne
+posée par la clé du formulaire du travail d'un poste (le détenteur de la clé peut retarder la recopie d'une minute, pas l'empêcher) ; plus de cent
+lignes ajoutées puis toutes retirées par un autre poste entre deux coups d'œil : l'écran ne suit qu'au passage des cinq minutes. Une réception par
+lien public garde le rythme d'avant ; une retouche à la main faite au même moment qu'une écriture d'un autre poste dans le journal est vue au passage
+d'affichage (une minute au plus) ; un changement qui ne touche que la note d'un journal (options) est vu par les autres postes au passage des cinq
+minutes ; le coup d'œil sur un envoi qui attend rend cette ligne entière (250 ko au plus) ; une à trois requêtes par journal et par coup d'œil. Pour un hôte : rien à faire si son port vient de `createRestPort` ; `comparing()` et `looking()` (diagnostic) disent ce qui est en service.
+Essais : `tests/unit/engine-looks.test.mjs` (page qui ne peut pas comparer), `engine-looks-compare.test.mjs` (page qui compare), et le scénario
+`plusieursPersonnes` de `tests/e2e/charge.mjs` (un propriétaire et N invités sur une même CIBLE, octets lus et actions de l'historique).
 
 ## Ce que le moteur écrit dans un document
 

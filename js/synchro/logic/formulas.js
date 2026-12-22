@@ -1,14 +1,20 @@
 // SOURCE : les formules de la table Synchro, et les colonnes que le widget ajoute aux tables
 // envoyées (clé, MajLe, RecalculLe, Supprime).
 import {
-  AUTHOR_COL, BUCKETS, COL_ID, DELETE_COL, EXPORT_COL, HUB, KEY_COL, KIND, LIST_COL, LOT_COL, MISSING_COL, ORDER_COL, RECALC_COL, RESEND_COL, SCHEMA_COL,
-  LINK_PREFIX, SYNC_TABLE, TABLE_COL, TRACK_COL, TYPE_COL, chunk, isBlank,
+  AUTHOR_COL, BUCKETS, COL_ID, DELETE_COL, EXPORT_COL, HUB, KEY_COL, KEY_PREFIX, KIND, LIST_COL, LOT_COL, MISSING_COL, ORDER_COL, RECALC_COL, RECENT_MAX,
+  RESEND_COL, SCHEMA_COL, LINK_PREFIX, SYNC_TABLE, TABLE_COL, TRACK_COL, TYPE_COL, chunk, isBlank,
 } from './common.js';
 
-const WINDOW_S = 5; // un lot porte les lignes modifiées depuis 5 secondes
+export const WINDOW_S = 5; // un lot porte les lignes modifiées depuis 5 secondes
+// La ligne 'echange' garde les heures de ses recopies pendant deux fenêtres : plusieurs recopies de suite (un participant
+// après l'autre, deux personnes avec la page ouverte) n'effacent pas la marque des précédentes.
+const SWAP_KEEP_S = 2 * WINDOW_S;
 // Au chargement du document, Grist recalcule RECALC_COL pour toutes les lignes : ce n'est pas une
 // annulation, sauf dans une petite table, renvoyée alors en entier (quelques lignes).
 const SMALL_TABLE = 20;
+// Candidats à l'annonce des dernières modifications (le bilan en garde RECENT_MAX) : les lignes recalculées le plus récemment,
+// dont certaines peuvent ne plus être dans le filtre de l'export.
+const RECENT_CANDIDATES = 24;
 // Octets d'un lot. Grist refuse un envoi de plus de 1 Mo, et un même envoi regroupe les listes des
 // clés et les lots des tables d'un export qui changent ensemble : chaque lot prend sa part de ce
 // que les listes laissent.
@@ -202,11 +208,13 @@ function keysFormula(pick) {
 // Une ligne annulée (Ctrl+Z : MajLe revenue en arrière, RECALC_COL recalculée à l'instant) part
 // avec l'heure de l'annulation, pour l'emporter sur la version qu'elle annule.
 // Échange : la consolidation écrit les lignes reçues avec MajLe à l'heure de leur version, et
-// touche dans le même lot d'écritures la ligne 'echange' de l'export, dont MISSING_COL prend alors
-// l'heure. Grist recalcule tout le lot d'écritures d'un coup : une ligne recalculée à cette heure-là
-// (à une seconde près) et dont MajLe est plus ancienne vient de l'autre document. Elle n'y repart
-// pas (pas d'écho) ; vers les autres exports (relais), elle part avec l'heure de sa version. Une
-// modification ici a une MajLe plus récente que la ligne 'echange' : elle part toujours.
+// touche dans le même lot d'écritures la ligne 'echange' de l'export, avec le début des clés écrites
+// (Synchro_Renvoi) ; MISSING_COL y garde alors, pendant SWAP_KEEP_S, l'heure et ces clés. Grist
+// recalcule tout le lot d'écritures d'un coup : une ligne recalculée à cette heure-là (à une seconde
+// près), dont la clé est de ce lot et MajLe plus ancienne, vient de l'autre document de CET export
+// (voir `origin`). Elle n'y repart pas (pas d'écho) ; vers les autres exports (relais), elle part
+// avec l'heure de sa version, même d'un export à deux. Une modification ici a une MajLe plus récente
+// que la ligne 'echange' : elle part toujours.
 // Échange à plusieurs (ligne 'echange' marquée HUB) : tous les participants reçoivent le même lot,
 // donc ce qu'un participant envoie repart vers les autres, avec l'heure de sa version ; celui
 // d'où il vient le reçoit aussi, sans effet chez lui (même version).
@@ -255,7 +263,17 @@ const lotWindowLines = () => [
   `if $${TYPE_COL} == "${KIND.lot}":`,
   `  swap = ${SYNC_TABLE}.lookupOne(${EXPORT_COL}=$${EXPORT_COL}, ${TYPE_COL}="${KIND.swap}")`,
   `  mute = swap.id and swap.${SCHEMA_COL} != "${HUB}"`,
-  `  stamps = [x.${MISSING_COL} for x in ${SYNC_TABLE}.lookupRecords(${TYPE_COL}="${KIND.swap}") if isinstance(x.${MISSING_COL}, (int, float))]`,
+  // Les recopies récentes de tous les exports du document : (heure, début des clés écrites ou None, export).
+  '  stamps = []',
+  `  for x in ${SYNC_TABLE}.lookupRecords(${TYPE_COL}="${KIND.swap}"):`,
+  `    e = x.${MISSING_COL}`,
+  '    if isinstance(e, str) and e.startswith("["):',
+  '      try:',
+  `        stamps += [(s, None if k is None else set(k), x.${EXPORT_COL}) for s, k in json.loads(e)]`,
+  '      except Exception:',
+  '        pass',
+  '    elif isinstance(e, (int, float)):',
+  `      stamps.append((e, None, x.${EXPORT_COL}))`,
   // L'heure est lue par time.time() et non NOW() : Grist recalcule toutes les heures les formules
   // qui appellent NOW(), sur toutes les lignes (voir RECALC_SPEC).
   '  import time',
@@ -264,15 +282,23 @@ const lotWindowLines = () => [
   // vite) est lue sur toutes les lignes ; le reste (clé, filtre, dates, bien plus lentes à lire)
   // seulement sur les lignes recalculées depuis moins de WINDOW_S secondes et celles à renvoyer.
   '  c = v(cut)',
-  `  hit = [r for r in src.all if (getattr(r, "${RECALC_COL}", None) or 0) > c or r.id in again]`,
+  // L'heure de recalcul de chaque ligne est lue une seule fois : le bilan en tire les dernières modifications (étape 7).
+  `  stamped = [(getattr(r, "${RECALC_COL}", None) or 0, r) for r in src.all]`,
+  '  hit = [r for x, r in stamped if x > c or r.id in again]',
   `  hit = [r for r in hit if r.${KEY_COL} and keep(r)]`,
   `  touched = [r for r in hit if (getattr(r, "${RECALC_COL}", None) or 0) > c]`,
-  '  def echo(r):',
+  // L'export dont la recopie a écrit la ligne : la plus proche dans le temps parmi celles qui l'ont écrite.
+  '  def origin(r):',
   `    t, m = v(getattr(r, "${RECALC_COL}")) or 0, v(r.${ORDER_COL}) or 0`,
-  '    return any(abs(t - s) < 1 and m < s for s in stamps)',
-  `  recent = set(r.id for r in touched if r.${ORDER_COL} and r.${ORDER_COL} >= cut and not (mute and echo(r)))`,
-  '  fresh = set() if mute else set(r.id for r in touched if r.id not in recent and echo(r))',
-  '  undone = set(r.id for r in touched if r.id not in recent and r.id not in fresh and not echo(r))',
+  `    key = str(r.${KEY_COL})[:${KEY_PREFIX}]`,
+  '    near = [(abs(t - s), x) for s, keys, x in stamps if abs(t - s) < 1 and m < s and (keys is None or key in keys)]',
+  '    return min(near)[1] if near else None',
+  '  origins = dict((r.id, origin(r)) for r in touched)',
+  // À deux, ce qui vient de l'autre document de cet export ne lui repart pas.
+  `  mine = set(i for i, x in origins.items() if mute and x == $${EXPORT_COL})`,
+  `  recent = set(r.id for r in touched if r.${ORDER_COL} and r.${ORDER_COL} >= cut and r.id not in mine)`,
+  '  fresh = set(r.id for r in touched if r.id not in recent and r.id not in mine and origins[r.id] is not None)',
+  '  undone = set(r.id for r in touched if r.id not in recent and r.id not in fresh and origins[r.id] is None)',
   // Toutes les lignes recalculées d'un coup : un rechargement du document, pas une annulation (une
   // petite table repart, sauf dans un Échange, où une version ancienne écraserait l'autre côté).
   `  if len(touched) > (0 if swap.id else ${SMALL_TABLE}) and len(touched) == sum(1 for r in src.all if r.${KEY_COL} and keep(r)): undone = set()`,
@@ -324,14 +350,27 @@ const lotAnnounceLines = () => [
 ];
 
 // Étape 7, le bilan : combien de clés la table a pour cet export (lues dans la ligne 'suivi', déjà recalculée à
-// chaque changement des clés), et depuis quand. La CIBLE compare avec ce qui lui est arrivé (voir
-// tally.js). Le texte ne change que si les clés changent : pas d'envoi de plus. Pas en Échange.
+// chaque changement des clés), depuis quand (`n`, `t`), et dans `r` les RECENT_MAX dernières modifications : le début de
+// la clé de la ligne et l'heure de sa modification (MajLe, en secondes). La CIBLE compare avec ce qui lui est arrivé
+// (voir tally.js) : un webhook coupé à la main dans Grist ne laisse sinon aucune trace. Les lignes viennent des dernières
+// heures de recalcul, déjà lues pour la fenêtre : lire MajLe de toutes les lignes coûtait plus de 100 ms par écriture à
+// 10 000 lignes ; MajLe n'est lue que sur ces lignes. Le texte ne change que si les clés ou les dernières modifications
+// changent : pas d'envoi de plus. Pas en Échange.
 const lotTallyLines = () => [
   'if capped and not swap.id:',
   `  tr = ${SYNC_TABLE}.lookupOne(${EXPORT_COL}=$${EXPORT_COL}, ${TABLE_COL}=$${TABLE_COL}, ${TYPE_COL}="${KIND.track}")`,
   `  head = str(tr.${LIST_COL} or "").split(":")[0]`,
   `  st = json.loads(tr.${TRACK_COL}) if isinstance(tr.${TRACK_COL}, str) and tr.${TRACK_COL}.startswith("{") else {}`,
-  '  if tr.id and head.isdigit() and st.get("t"): lot["bilan"] = {"n": int(head), "t": int(st["t"])}',
+  '  if tr.id and head.isdigit() and st.get("t"):',
+  '    lot["bilan"] = {"n": int(head), "t": int(st["t"])}',
+  '    import heapq',
+  '    last = []',
+  `    for x, r in heapq.nlargest(${RECENT_CANDIDATES}, stamped, key=lambda p: p[0]):`,
+  '      try:',
+  `        if r.${KEY_COL} and getattr(r, "${ORDER_COL}", None) and keep(r): last.append([str(r.${KEY_COL})[:${KEY_PREFIX}], int(v(r.${ORDER_COL}))])`,
+  '      except Exception:',
+  '        pass',
+  `    if last: lot["bilan"]["r"] = last[:${RECENT_MAX}]`,
 ];
 
 // Sync_Etat (formule de déclenchement). Lignes 'suivi' : l'heure du dernier changement des clés
@@ -342,11 +381,25 @@ const lotTallyLines = () => [
 // jusqu'à ce que le widget SOURCE ait renvoyé la liste complète (il recopie alors `trop` dans
 // Synchro_Renvoi du suivi). Lignes 'lot' : la marque d'envoi coupé, la plus ancienne date d'un lot
 // coupé, gardée jusqu'à ce que le widget envoie le reste (un lot de renvoi coupé ne compte pas : le
-// widget le recoupe lui-même). Ligne 'echange' : l'heure de la dernière consolidation.
+// widget le recoupe lui-même). Ligne 'echange' : les recopies récentes (voir origin, lotWindowLines).
 function stateFormula(pick) {
   return [
     'import json',
-    `if $${TYPE_COL} == "${KIND.swap}": return NOW().timestamp()`,
+    // Ligne 'echange' : l'heure de chaque recopie récente et le début des clés écrites (Synchro_Renvoi), sur SWAP_KEEP_S.
+    `if $${TYPE_COL} == "${KIND.swap}":`,
+    '  now = NOW().timestamp()',
+    '  old = [[value, None]] if isinstance(value, (int, float)) else []',
+    '  if isinstance(value, str) and value.startswith("["):',
+    '    try:',
+    '      old = json.loads(value)',
+    '    except Exception:',
+    '      pass',
+    '  wrote = None',
+    '  try:',
+    `    wrote = json.loads($${RESEND_COL}).get("k")`,
+    '  except Exception:',
+    '    pass',
+    `  return json.dumps([e for e in old if e[0] > now - ${SWAP_KEEP_S}] + [[now, wrote]])`,
     `if $${TYPE_COL} == "${KIND.lot}":`,
     `  lot = json.loads($${LOT_COL} or "{}")`,
     '  if lot.get("depuis") and not lot.get("renvoi"):',

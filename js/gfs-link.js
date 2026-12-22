@@ -63,6 +63,8 @@ import { normalizeAmbiance } from './ambiance-message.js';
 import { normalizeCorrecteurs } from './correcteurs-message.js';
 import { normalizeChosenPerson, normalizeCreated, normalizeDirectories, normalizePerson, normalizePlaces, normalizeReservation, normalizeRole } from './person-message.js';
 import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
+import { normalizeOrigins } from './origins-message.js';
+import { normalizeBar, normalizeIdentity } from './context-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
 import { createRedirections } from './gfs-redirections.js';
@@ -71,7 +73,6 @@ once('gfs-link', import.meta.url);
 const CONTRACT = 0;                              // le contrat que parle l'app, celui de son manifeste (contrats 5.1, point 1)
 const CONTEXT_TIMEOUT_MS = 5000;                 // 5.1, point 4 : l'app attend `contexte` 5 secondes au plus
 const STORAGE_KEY = /^[A-Za-z0-9_.:-]{1,64}$/;   // 5.3, point 2 : la forme d'une clé, la même seule et dans GFS
-const EDGES = ['gauche', 'haut', 'droite', 'bas'];
 // Les champs du contexte qui ne changent pas tant que le cadre vit ; la langue, la barre, l'identité, l'ambiance, les correcteurs, les extensions, l'ouverture et le stockage ont chacun leur lecture.
 const FIXED = ['contrat', 'hote', 'instance', 'document', 'page', 'section', 'adresseWidget', 'culture', 'fuseau', 'devise', 'lectureSeule', 'acces'];
 
@@ -113,24 +114,6 @@ function copyOpening(opening) {
   if (opening === null) return null;
   const { importation, lecture, ...rest } = opening; // `modele` ne porte que du texte : `copy` le copie avec le reste
   return { ...copy(rest), ...(importation ? { importation: { ...importation } } : {}), ...(lecture ? { lecture: { ...lecture } } : {}) };
-}
-
-// `barre` du contexte ou de l'événement (5.2, point 7) : { bord, epaisseur, zone: { x, y, largeur, hauteur } }, en pixels du cadre de l'app, origine en haut à gauche ; null quand rien ne
-// recouvre le cadre. Une forme inconnue vaut null : l'app n'écarte rien plutôt que d'écarter n'importe quoi.
-function normalizeBar(raw) {
-  if (!isObject(raw) || !EDGES.includes(raw.bord) || !isObject(raw.zone)) return null;
-  const size = value => (Number.isFinite(value) && value >= 0 ? value : null);
-  const zone = { x: size(raw.zone.x), y: size(raw.zone.y), largeur: size(raw.zone.largeur), hauteur: size(raw.zone.hauteur) };
-  const depth = size(raw.epaisseur);
-  return depth === null || Object.values(zone).includes(null) ? null : { bord: raw.bord, epaisseur: depth, zone };
-}
-
-// `identite` du contexte ou de l'événement (5.2, point 9) : { email, nom? }, l'adresse telle que Grist la donne (la casse est gardée) et le nom de la personne quand GFS le donne (sans
-// chevrons, 120 caractères au plus). null quand ce n'est pas une adresse : l'app fait alors comme seule, plutôt que de croire une forme inconnue.
-function normalizeIdentity(raw) {
-  const email = isObject(raw) && typeof raw.email === 'string' ? raw.email.trim() : '';
-  const nom = isObject(raw) && typeof raw.nom === 'string' ? raw.nom.replace(/[<>]/g, '').trim().slice(0, 120) : '';
-  return /^[^@\s]+@[^@\s]+$/.test(email) ? { email, ...(nom ? { nom } : {}) } : null;
 }
 
 // `stockage` du contexte (5.3, point 1) : l'espace de cette app chez GFS, une Map clé -> texte. Une clé hors de la règle ou une valeur qui n'est pas un texte n'est pas gardée ; null quand ce
@@ -464,14 +447,7 @@ function createDirectory(link) { return askShared(link, 'creerAnnuaire', normali
 
 // D'où vient chacun des fichiers de l'app pour la personne, et ce que « Partager… » lui y donne (5.4, point 18) : { partage, fichiers: [{ id, type, origine, espace?, droit }] }, ou { partage: false,
 // fichiers: null, raison }. Une indication : Grist seul refuse ; un GFS d'avant rejette `GFS_INCONNU`. La même demande en même temps rend la même promesse ; rien n'est gardé.
-function origins(link) {
-  if (!link.hosted) return Promise.reject(new Error('GFS absent'));
-  const word = value => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null);
-  const file = f => ({ id: typeof f.id === 'number' ? f.id : word(f.id), type: word(f.type), origine: word(f.origine), droit: word(f.droit), ...(word(f.espace) ? { espace: word(f.espace) } : {}) });
-  const clean = data => (isObject(data) && Array.isArray(data.fichiers) ? { partage: data.partage === true, fichiers: data.fichiers.filter(isObject).map(file).filter(f => f.id !== null && f.type) }
-    : { partage: false, fichiers: null, raison: word(isObject(data) ? data.raison : null) ?? 'inconnue' });
-  return shared(link, 'origines:', () => call(link, 'origines', {}).then(clean));
-}
+function origins(link) { return askShared(link, 'origines', normalizeOrigins); }
 
 // Demande à GFS d'ouvrir le fichier que désigne la clé { app, id, type } (5.4, point 7). Rend `true` quand l'app l'a ouvert, `false` quand la personne a annulé dans l'app. Si l'app visée n'est pas
 // celle-ci, elle prend sa place (une seule app à la fois) : la promesse ne se règle pas. Un fichier disparu rejette avec `GFS_INTROUVABLE`, une app que la personne ne débloque pas avec `GFS_ANNULE`.

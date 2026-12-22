@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PORT_SHAPE, createRestPort } from '../js/synchro/index.js';
+import { SQL_REFUSED_MS } from '../js/synchro/rest-port.js';
 
 const BASE = 'https://grist.example.org/o/equipe/api/docs/abcdefghijklmn';
 const KEY = 'ABCDEF0123456789abcdef';
@@ -130,6 +131,34 @@ test('isOwner : 403 = pas propriétaire ; une erreur réseau remonte et ne reste
   assert.equal(await owner.isOwner(), true);
 });
 
+test('SQL refusé par Grist (403) : retenu dix minutes, puis redemandé ; les autres refus ne retiennent rien', async (t) => {
+  const realNow = Date.now;
+  let at = 1_800_000_000_000;
+  Date.now = () => at;
+  t.after(() => { Date.now = realNow; });
+  let status = 403;
+  const { rest, http } = port(() => (status === 200 ? { body: { records: [{ fields: { id: 1 } }] } } : status));
+  assert.equal(await rest.querySql('select 1'), null);
+  assert.equal(await rest.selectRows('T', ['a']), null);
+  assert.equal(await rest.journalStats('Journal_X', 'Sync_Recu', 'Synchro_Type'), null);
+  assert.equal(http.calls.length, 1, 'un seul appel : le refus vaut pour toute requête SQL de cette personne');
+  at += SQL_REFUSED_MS - 1000;
+  assert.equal(await rest.querySql('select 1'), null);
+  assert.equal(http.calls.length, 1);
+  // Passé le délai, Grist est redemandé : la personne est devenue propriétaire entre-temps.
+  at += 2000;
+  status = 200;
+  assert.deepEqual(await rest.querySql('select 1'), [{ id: 1 }]);
+  assert.deepEqual(await rest.querySql('select 1'), [{ id: 1 }]);
+  assert.equal(http.calls.length, 3);
+  // Une table absente (400) ou une réponse illisible ne dit rien des droits : la requête suivante part.
+  status = 400;
+  assert.equal(await rest.querySql('select x from "Absente"'), null);
+  status = 200;
+  assert.deepEqual(await rest.querySql('select 1'), [{ id: 1 }]);
+  assert.equal(http.calls.length, 5);
+});
+
 test('selectRows et journalStats : le SQL écrit, null quand Grist refuse', async () => {
   const { rest, http } = port(() => ({ body: { records: [{ fields: { id: 1, Nom: 'A' } }] } }));
   assert.deepEqual(await rest.selectRows('Synchro', ['Nom'], { Synchro_Export: "o'brien" }), [{ id: 1, Nom: 'A' }]);
@@ -223,7 +252,23 @@ test('createRestPort donne au port tout ce qui passe par REST, et rien que des f
   const given = Object.keys(rest).sort();
   assert.ok(given.every(name => typeof rest[name] === 'function'));
   // Tout ce que PORT_SHAPE demande du réseau est là ; le reste (lecture et écriture des tables, texte, page) est à l'hôte.
-  const network = ['selectRows', 'querySql', 'journalStats', 'docChanges', 'isOwner', ...PORT_SHAPE.files, ...PORT_SHAPE.hooks, ...PORT_SHAPE.publicDoc];
+  const network = ['selectRows', 'querySql', 'journalStats', 'docChanges', 'isOwner', ...PORT_SHAPE.files, ...PORT_SHAPE.hooks, ...PORT_SHAPE.publicDoc, ...PORT_SHAPE.optional];
   assert.deepEqual(network.filter(name => !given.includes(name)), []);
   assert.deepEqual(given.filter(name => !network.includes(name)), [], 'rien de plus que ce que le port connaît');
+});
+
+test('pickRows : quelques lignes par la route des enregistrements, comme fetchRows les rend ; null si Grist refuse ou se tait', async () => {
+  const records = [{ id: 7, fields: { Synchro_Type: 'lot', Sync_Recu: 12.5, manualSort: 7 } }];
+  const { rest, http } = port((method, path) => (path === '/tables/Journal_A/records' ? { body: { records } } : 404));
+  assert.deepEqual(await rest.pickRows('Journal_A', { filter: { Sync_Applique: [false] }, sort: '-id', limit: 1 }), [{ id: 7, Synchro_Type: 'lot', Sync_Recu: 12.5, manualSort: 7 }]);
+  const [call] = http.calls;
+  assert.equal(call.method, 'GET');
+  assert.deepEqual(call.params, { hidden: 'true', filter: '{"Sync_Applique":[false]}', sort: '-id', limit: 1 }, 'le filtre part en JSON, les colonnes cachées sont demandées');
+  assert.deepEqual((await rest.pickRows('Journal_A')).length, 1, 'sans filtre ni tri : la table, par la même route');
+  assert.deepEqual(http.calls[1].params, { hidden: 'true' });
+  assert.equal(await rest.pickRows('Autre'), null, 'table refusée ou absente : null, l\'appelant lit la table entière');
+  assert.equal(await rest.pickRows('Journal"A'), null, 'un nom qui n\'est pas un identifiant de table ne part pas');
+  assert.equal(http.calls.length, 3);
+  const mute = port(() => new TypeError('Failed to fetch'));
+  assert.equal(await mute.rest.pickRows('Journal_A', { limit: 1 }), null, 'réseau muet : null, jamais une erreur');
 });

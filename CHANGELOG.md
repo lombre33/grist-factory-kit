@@ -2,9 +2,17 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
-## Prochaine version : les poignées du Gantt, et le titre en entier à côté d'une barre trop courte (demande du porteur de Calendar+, 10/12/2026)
+## 0.51.0 : trois correctifs de Calendar+ (`origins`, le nom dans `identity`, le Gantt) et le moteur de partage 5.8.0, repris de Sync+ (décision du porteur de GFS, 22/12/2026)
 
-Onzième correctif de Calendar+ (`docs/demandes-gfs/0011-*.patch` de son dépôt, à appliquer sur la 0.48.0). Le porteur, devant une barre d'un jour qui disait « A… » : « il faut trouver un moyen de pouvoir afficher en entier ou un peu plus les titres » et « toujours avoir des poignées pour agrandir l'événement à gauche et à droite ». Tout est additif pour l'API : aucun rappel ni option de plus (`onDeplacer({ id, debut, fin })` porte aussi ces gestes) ; le numéro de version est à choisir par GFS.
+Le porteur de GFS, sur sa carte « Par quoi commencer côté GFS pour rattraper les apps ? » : « Tout, d'affilée ». Ce que Calendar+ avait écrit pour le kit (`docs/demandes-gfs/0009` à `0011` de son dépôt, posés avec `git am --3way` sur la 0.50.0) et ce que Sync+ a livré depuis la 5.1.0 entrent ensemble. Tout est additif pour une app qui ne s'en sert pas.
+
+### Les correctifs de Calendar+
+
+- **`GfsLink.origins()`** (0009) : l'appel `origines` (contrats de GFS 5.4, point 18), que le courtier de GFS sert déjà (`js/broker/file-origins.js`). Rend `{ partage, fichiers: [{ id, type, origine, espace?, droit }] }` nettoyés, ou `{ partage: false, fichiers: null, raison }` quand GFS ne peut pas le dire ; un GFS d'avant rejette `GFS_INCONNU`, l'app seule `Error('GFS absent')`. La lecture de la réponse est dans `js/origins-message.js` (neuf), comme celle des autres appels.
+- **`GfsLink.identity()` garde le nom** (0010) : `{ email, nom? }`, le nom que GFS donne dans `identite` (sans chevrons, 120 signes au plus) ; sans lui, rien ne change. **GFS ne donne pas encore le nom** (le courtier envoie `{ email }`) : c'est une décision à part pour le porteur de GFS, Calendar+ écrit « Nom <adresse> » seulement quand il l'a. La lecture est dans `js/context-message.js` (neuf, avec `normalizeBar`).
+- **Le Gantt** (0011) : les poignées aux deux bouts d'une barre modifiable (souris, doigt, Maj + flèches, Maj + Alt + flèches) et le titre en entier à côté d'une barre trop courte. Aucun rappel ni option de plus (`onDeplacer({ id, debut, fin })` porte aussi ces gestes).
+
+Détail du onzième correctif de Calendar+ (`docs/demandes-gfs/0011-*.patch` de son dépôt). Le porteur, devant une barre d'un jour qui disait « A… » : « il faut trouver un moyen de pouvoir afficher en entier ou un peu plus les titres » et « toujours avoir des poignées pour agrandir l'événement à gauche et à droite ». Tout est additif pour l'API : aucun rappel ni option de plus (`onDeplacer({ id, debut, fin })` porte aussi ces gestes).
 
 - **Poignées** (`vue/gantt-bords.js`, neuf) : une barre modifiable porte une poignée à chaque bout (un trait, visible sans survol ; curseur `ew-resize`) ; on la tire à la souris ou au doigt, la barre suit le jour sous le curseur pendant le geste, le début ou la fin passe à l'hôte au lâcher par `onDeplacer` (refusé, la barre revient). Pas de poignée du côté où l'événement continue hors du mois, ni en lecture seule. Un bord ne dépasse pas l'autre (un événement dure un jour au moins), les heures sont gardées. Un simple clic sur une poignée ouvre la fiche, comme sur la barre ; le glisser de la barre (la déplacer) ne démarre pas quand on tire une poignée.
 - **Clavier** : Maj + → / ← allonge ou raccourcit la fin d'un jour, Maj + Alt + → / ← avance ou recule le début ; Alt + → / ← seul décale toujours la barre entière. Le clavier reste sur la barre.
@@ -13,11 +21,20 @@ Onzième correctif de Calendar+ (`docs/demandes-gfs/0011-*.patch` de son dépôt
 - **Feuille** : `.cal-gantt-poignee*`, `.cal-gantt-etiquette`, `.cal-gantt-deborde`, `.cal-gantt-etq-gauche`, `.cal-gantt-etire` ; des jetons seulement, aucun z-index. L'infobulle d'une barre dit les nouveaux gestes (`cal.ganttDecaler`, français et anglais).
 - **Essais** : sous Node, 9 de plus dans `test/calendrier-deplacement.test.mjs` (`redimensionner` : bords, plancher d'un jour, heures, fins de mois, non modifiable) ; dans le navigateur, 11 de plus dans `navigateur/scenarios-calendrier-gantt.mjs` (titre à droite et à gauche, largeur qui change, 700 × 400 en français et en anglais, poignées visibles, tirer à droite et à gauche à la vraie souris, plancher et heures, clic sans mouvement, refus de l'hôte, Maj + flèches, lecture seule). L'essai du glisser saisit la barre hors de ses poignées.
 
-## Prochaine version : `GfsLink.origins()` (correctif 0009 de Calendar+, consigne 008 de GFS)
+### Le moteur de partage 5.8.0
 
-- **`GfsLink.origins()`** : l'appel `origines` (contrats 5.4, point 18), que le courtier de GFS sert déjà (`js/broker/file-origins.js`). Rend `{ partage, fichiers: [{ id, type, origine, espace?, droit }] }` nettoyés, ou `{ partage: false, fichiers: null, raison }` ; un GFS d'avant rejette `GFS_INCONNU`, l'app seule rejette `GFS absent`. La même demande en même temps rend la même promesse ; rien n'est gardé. Calendar+ en tire le rôle de la personne dans l'agenda ouvert (administration, contributeur, visiteur) et grise ce qu'elle ne peut pas régler.
-- **Essais** : `test/gfs-link.test.mjs` (un essai de plus).
-- **`GfsLink.identity()` garde le nom** (correctif 0010 de Calendar+) : `{ email, nom? }`, le nom de la personne quand GFS le donne dans `identite` (sans chevrons, 120 caractères au plus) ; sans lui, rien ne change. Calendar+ écrit « Nom <adresse> » dans « Créé par » et « Mis à la corbeille par » des événements d'un agenda (demande du porteur du 04/12) ; le courtier de GFS a à mettre `nom` dans `identite`. Essai de plus dans `test/gfs-link.test.mjs`.
+Sync+ a livré le moteur **5.8.0** (syncPlus 0.31.8, commit `fbfa9de`, 22/12) : la copie du kit passe de **5.1.0** à **5.8.0**, par `outils/reprendre-synchro.mjs`. Le port garde ses vingt noms ; `CODE_FORMAT` (2) ne change pas. **Le texte des formules de `Synchro` a changé** (5.4.0 le lot, 5.6.0 la ligne `echange`) : `test/synchro-golden/formulas.json` est repris avec le dossier, **tous les documents d'un Échange doivent avoir la même version**.
+
+- **5.2.0** : une table de résumé de Grist s'envoie comme une table ordinaire (`schemaFrom` rend `sourceTableIds`) ; pas d'Échange avec un résumé. **5.3.0** : une erreur dans le dessin de l'hôte ne tue plus la boucle de recopie (`state.failure`, `retryDelay` : 10 s, 20 s, 40 s… au plus 2 minutes, au lieu de toutes les 10 s) ; un journal à la note effacée est dit (`unreadableJournals`). **5.4.0** : un webhook coupé puis rallumé est vu (`tally.<table>.late`). **5.5.0** : le rattachement ne double plus ce qui se lit pareil (`matchKey`, `candidatePool`) ; `tableResult.matching`, `mergeDuplicates`.
+- **5.6.0** : trois pertes de saisie en Échange rejouées dans un vrai Grist (`keepTimes`, relais entre exports, `unchangedGuard`). **5.7.0** : un poste dont l'horloge retarde ne détruit plus les envois reçus (`state.results.get(journal).clock` vaut `{ late, held, at }` : **à montrer par l'hôte**) ; les verrous portent le début de l'identifiant du document (`nom:<12 signes>`) : **recharger les onglets ouverts après la reprise** ; plus de `/sql` pendant dix minutes après un 403. **5.8.0** : plusieurs postes sur la même CIBLE (`pickRows` facultatif au port, un seul poste déplie et recopie, l'écran d'une page qui ne travaille pas suit à l'accalmie).
+- **Pour GFS (l'hôte, `js/sharing/`)** : à vérifier dans son labo avec un vrai Grist ; rien n'est retiré du port.
+- **L'outil `reprendre-synchro.mjs`** écrit désormais en clair par leur numéro (`\u202e`) les caractères invisibles que le moteur de Sync+ porte (le kit les refuse en clair, `test/caracteres-caches.test.mjs` ; le programme est le même) et laisse chez Sync+ un essai qui lit un de ses fichiers par son chemin (`test/synchro-boot.test.mjs` aurait lu `index.html` de Sync+).
+- **Dette datée** (`test/hygiene.test.mjs`) : `js/synchro/target/loop.js` fait 803 lignes de code à son arrivée, au-dessus des 600 du seuil ; la liste ne peut que baisser, le couper est l'affaire de Sync+ (consigne 009 de GFS).
+- **Essais** : 59 fichiers `test/synchro-*.test.mjs` repris ; les 1 018 essais du kit sont verts.
+
+### Version
+
+- **`KIT_VERSION`** (`js/violations-message.js`) dit `0.51.0` (`test/violations.test.mjs` le garde) ; `js/gfs-link.js` repasse sous les 600 lignes (588) par `js/origins-message.js` et `js/context-message.js`.
 
 ## 0.50.0 : le module graphique de Grist-BI est rangé au kit (demande de Grist-BI, consigne 040 ; décision du porteur de GFS, 09/12/2026 : Plotly s'en va)
 

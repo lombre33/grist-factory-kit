@@ -15,9 +15,21 @@ if (!source || !existsSync(join(source, 'js/engine/index.js'))) {
 const commit = execFileSync('git', ['-C', source, 'rev-parse', '--short', 'HEAD']).toString().trim();
 const version = /ENGINE_VERSION\s*=\s*'([^']+)'/.exec(readFileSync(join(source, 'js/engine/version.js'), 'utf8'))[1];
 
-// Le moteur : tel quel.
+// Les caractères invisibles ou de sens d'écriture que le kit refuse en clair (test/caracteres-caches.test.mjs, « Trojan Source ») : écrits par leur numéro, le programme est le même.
+const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2066-\u206f\ufeff]/g;
+const byNumber = text => text.replace(HIDDEN, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const writeAll = (dir, change) => {
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (statSync(path).isDirectory()) writeAll(path, change);
+    else if (/\.(js|mjs)$/.test(name)) { const text = readFileSync(path, 'utf8'); if (change(text) !== text) writeFileSync(path, change(text)); }
+  }
+};
+
+// Le moteur : tel quel (seuls les caractères invisibles sont écrits par leur numéro, le programme est le même).
 rmSync(join(KIT, 'js/synchro'), { recursive: true, force: true });
 cpSync(join(source, 'js/engine'), join(KIT, 'js/synchro'), { recursive: true });
+writeAll(join(KIT, 'js/synchro'), byNumber);
 
 // Son mode d'emploi garde son texte, sous une note qui dit d'où vient la copie.
 const readme = join(KIT, 'js/synchro/README.md');
@@ -33,7 +45,8 @@ for (const name of readdirSync(tests).sort()) {
   const text = readFileSync(join(tests, name), 'utf8');
   // Un essai qui lit un écran de Sync+ (import statique ou dynamique) reste chez Sync+. Seuls `format` de js/i18n.js (le texte d'une clé, avec ses pluriels) est remplacé par un petit outil d'essai du kit, sur les textes
   // que le moteur demande ; i18n.test.mjs, qui garde les textes des écrans de Sync+, reste chez elle.
-  if (name === 'i18n.test.mjs' || /(?:from |import\()'\.\.\/\.\.\/js\/(?!engine\/|i18n\.js')/.test(text)) continue;
+  // Un essai qui lit un fichier de Sync+ par son chemin (`new URL(`../../${path}`, import.meta.url)` : index.html, css/, js/main.js) reste aussi chez elle.
+  if (name === 'i18n.test.mjs' || /(?:from |import\()'\.\.\/\.\.\/js\/(?!engine\/|i18n\.js')/.test(text) || text.includes('new URL(`../../${')) continue;
   let target = name === 'fixtures.mjs' ? 'synchro-fixtures.mjs' : name === 'engine-fake.mjs' ? 'synchro-fake.mjs' : name.startsWith('engine') ? name.replace(/^engine/, 'synchro-moteur') : `synchro-${name}`;
   const rewritten = text
     .replaceAll("'../../js/engine/", "'../js/synchro/")
@@ -49,7 +62,7 @@ for (const name of readdirSync(tests).sort()) {
     .replace("sources(join(ROOT, 'js'))", "sources(join(ROOT, 'js', 'synchro'))")
     // Le test du port de Sync+ lit son fichier `js/sync-port.js`, qui n'est pas dans le kit : le port de l'hôte (GFS) a ses propres essais.
     .replace(/test\('le port de (?:Sync\+|syncPlus) a la forme[\s\S]*?\n\}\);\n\n/, '');
-  writeFileSync(join(KIT, 'test', target), rewritten);
+  writeFileSync(join(KIT, 'test', target), byNumber(rewritten));
   copied += 1;
 }
 

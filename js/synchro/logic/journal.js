@@ -6,8 +6,8 @@
 // envoie. Une ligne brute qui ne peut pas venir du webhook de cet export est tout de même effacée
 // sans effet et comptée, et rien de ce qui est lu ne peut servir de nom propre aux objets JavaScript.
 import {
-  APPLIED_COL, BEFORE_COL, BUCKETS, DATA_COL, DELETE_COL, EXPORT_COL, KEY_COL, KIND, LIST_COL, LIST_PREFIX, LOT_COL, ORDER_COL, RECEIVED_COL, RESEND_COL,
-  SCHEMA_COL, STATE_COL, TABLE_COL, TYPE_COL, chunk, groupBy, isBlank, isSafeId, isTrue, isUserTable, parseJson,
+  APPLIED_COL, BEFORE_COL, BUCKETS, DATA_COL, DELETE_COL, EXPORT_COL, KEY_COL, KEY_PREFIX, KIND, LIST_COL, LIST_PREFIX, LOT_COL, ORDER_COL, RECEIVED_COL,
+  RECENT_MAX, RESEND_COL, SCHEMA_COL, STATE_COL, TABLE_COL, TYPE_COL, chunk, groupBy, isBlank, isSafeId, isTrue, isUserTable, parseJson,
 } from './common.js';
 import { exportSchema, validColumns } from './codes.js';
 
@@ -54,12 +54,13 @@ function listBuckets(list) {
   return seaux.length && typeof list.t === 'number' ? { t: list.t, keys: new Map(seaux.map(([b, keys]) => [Number(b), new Set(keyStrings(keys))])) } : null;
 }
 
-// Lot reçu : { lines: [{ key, order, deleted, data }], total, big, rest?, tally?, tooBig? } ; null s'il est
+// Lot reçu : { lines: [{ key, order, deleted, data }], total, big, rest?, tally?, recent?, tooBig? } ; null s'il est
 // illisible. `tooBig` : instantané public trop gros, laissé vide. `rest` : combien de lignes de la
 // table la SOURCE annonce encore à venir après ce lot de renvoi (`restant`), absent si elle ne
 // l'annonce pas (SOURCE d'avant la 0.12.4, lot ordinaire). `tally` : { n, t } le nombre de clés que la
 // SOURCE annonce avoir pour la table, et l'heure de leur dernier changement (voir tally.js), absent si
-// l'annonce manque ou est illisible. Une ligne sans clé, sans bloc de colonnes, ou dont
+// l'annonce manque ou est illisible. `recent` : [[début de clé, heure]] les dernières modifications que le
+// bilan annonce (les entrées illisibles sont écartées), absent s'il n'y en a pas. Une ligne sans clé, sans bloc de colonnes, ou dont
 // l'heure n'est ni vide ni un nombre, est écartée.
 const validLine = l => Array.isArray(l) && isKey(l[0]) && (l[1] === null || l[1] === undefined || typeof l[1] === 'number')
   && l[3] !== null && typeof l[3] === 'object' && !Array.isArray(l[3]);
@@ -71,8 +72,16 @@ export function parseLot(text) {
   const rest = Number.isInteger(lot.restant) && lot.restant >= 0 ? Math.min(lot.restant, MAX_REST) : null;
   const announced = lot.bilan;
   const tally = announced && Number.isInteger(announced.n) && announced.n >= 0 && Number.isFinite(announced.t) ? { n: announced.n, t: announced.t } : null;
-  return { lines, total: Number(lot.total) || lines.length, big, ...(rest === null ? {} : { rest }), ...(tally ? { tally } : {}), ...(lot.trop === true ? { tooBig: true } : {}) };
+  const recent = tally ? recentEntries(announced.r) : [];
+  return {
+    lines, total: Number(lot.total) || lines.length, big, ...(rest === null ? {} : { rest }), ...(tally ? { tally } : {}), ...(recent.length ? { recent } : {}),
+    ...(lot.trop === true ? { tooBig: true } : {}),
+  };
 }
+
+// Dernières modifications annoncées par un bilan : au plus RECENT_MAX entrées [début de clé, heure], les autres sont écartées.
+const recentEntries = list => (Array.isArray(list) ? list : []).filter(e => Array.isArray(e) && typeof e[0] === 'string' && e[0] && e[0].length <= 4 * KEY_PREFIX && Number.isFinite(e[1]))
+  .slice(0, RECENT_MAX).map(([prefix, time]) => [prefix, time]);
 
 // ---------------------------------------------------------------------------------------------
 // Dépliage
@@ -81,6 +90,40 @@ export function parseLot(text) {
 // de la SOURCE (même instance, même horloge) : elle l'emporterait sur toutes les vraies versions.
 const FUTURE_S = 600;
 const listTime = list => Math.max(list.buckets ? list.buckets.t : 0, list.part ? list.part.t : 0);
+
+// « L'heure d'ici » est celle du poste, qui peut retarder ; l'heure d'arrivée d'une ligne brute (Sync_Recu) est posée
+// par Grist. Une ligne arrivée « après maintenant » dit donc que ce poste retarde, ou qu'elle ment sur son arrivée
+// (la clé du formulaire peut écrire cette colonne). On ne croit l'heure d'arrivée que d'une ligne dont la signature
+// est vérifiée (`sure`) : elle se juge alors à cette heure. Sinon, à un jour près (CLOCK_MAX_S : au-delà, ce n'est plus
+// une horloge mal réglée), ce qui serait bon à l'heure d'arrivée ATTEND (`wait`) un poste à l'heure : la ligne
+// reste dans le journal, rien n'est effacé. Rend { limit, wait?, late? } (`late` : retard du poste, en secondes).
+export const CLOCK_MAX_S = 86400;
+// Au plus HELD_MAX lignes attendent ainsi dans un journal ; les suivantes sont rejetées comme avant. Seule une réception sans clé
+// de signature (qui accepte déjà tout de qui détient le lien) peut en avoir : avec une clé, une ligne non signée est rejetée d'office.
+export const HELD_MAX = 1000;
+function rowLimit(row, now, sure) {
+  const here = now + FUTURE_S;
+  const arrived = row[RECEIVED_COL];
+  if (typeof arrived !== 'number' || !(arrived > now)) return { limit: here };
+  if (sure.has(row.id)) return { limit: arrived + FUTURE_S, late: arrived - now };
+  return arrived - now <= CLOCK_MAX_S ? { limit: here, wait: arrived + FUTURE_S, late: arrived - now } : { limit: here };
+}
+
+// Ce que la carte dit de l'horloge de ce poste, d'un passage à l'autre : `seen` = ce qu'a vu le dépliage ({ late, held },
+// ou rien s'il n'a lu aucune ligne brute), `was` = l'avis d'avant. Un retard de moins de CLOCK_SAID_S ne se dit pas ;
+// sans ligne brute pour en juger, l'avis d'avant tient CLOCK_KEPT_S. Rend { late, held, at } ou null.
+export const CLOCK_SAID_S = 120;
+export const CLOCK_KEPT_S = 3600;
+export function clockNotice(was, seen, at) {
+  if (!seen) return was && at - was.at < CLOCK_KEPT_S ? { ...was, held: 0 } : null;
+  return seen.held || seen.late >= CLOCK_SAID_S ? { late: seen.late, held: seen.held, at } : null;
+}
+
+// Une ligne brute non vérifiée a-t-elle quelque chose que l'heure d'ici refuse et que son heure d'arrivée accepterait ?
+function waitsForClock(row, read, exportId, limit, wait) {
+  if (!read) return Boolean(readRaw(row, exportId, wait));
+  return Boolean(read.lot) && read.lot.lines.some(l => l.order > limit && !(l.order > wait));
+}
 
 // Ce que dit une ligne brute : { table, list, text }, { table, lot } ou { end } (la SOURCE a coupé
 // cet envoi, voir endNotice), ou null si elle ne peut pas venir de la SOURCE de cet export
@@ -143,19 +186,34 @@ export const touchedTables = (changed, watched) => (changed === null ? null
 // Les morceaux de fichiers de l'export restent pour la réception des fichiers (voir files.js).
 // Rejetées aussi (comptées dans `rejected`) : les lignes de `bad` (mal signées, voir trust.js) et
 // les versions datées du futur (`now` : heure d'ici, en secondes). Les colonnes décrites par une
-// ligne de `bare` (liste vide, non signée) ne sont pas lues.
-export function planUnpack(journalRows, journalTable, { exportId = null, max = Infinity, now = Infinity, bad = new Set(), bare = new Set() } = {}) {
+// ligne de `bare` (liste vide, non signée) ne sont pas lues. Poste qui retarde (voir rowLimit) : une ligne
+// de `sure` (signature vérifiée) se juge à son heure d'arrivée ; une autre, que l'heure d'ici refuserait à tort,
+// n'est ni dépliée ni effacée : `clock` = { late (retard vu, en secondes), held (lignes qui attendent) }.
+export function planUnpack(journalRows, journalTable, { exportId = null, max = Infinity, now = Infinity, bad = new Set(), bare = new Set(), sure = new Set() } = {}) {
   const all = journalRows.filter(r => isRaw(r) && !(exportId && r[TYPE_COL] === KIND.part && r[EXPORT_COL] === exportId)).sort((a, b) => a.id - b.id);
-  const raw = all.slice(0, max);
   const added = [];
-  const gaps = { missing: new Map(), big: new Map(), arrived: new Map(), resent: new Set(), tally: new Map() };
+  const removed = [];
+  const gaps = { missing: new Map(), big: new Map(), arrived: new Map(), resent: new Set(), tally: new Map(), recent: new Map() };
   let rejected = 0;
   let ended;
-  const limit = now + FUTURE_S;
+  let seen = 0; // lignes brutes examinées : celles qui attendent un poste à l'heure ne comptent pas dans `max`
+  let late = 0;
+  const held = [];
   const schemas = new Map(journalRows.filter(r => !isRaw(r) && !isBlank(r[SCHEMA_COL])).sort((a, b) => a.id - b.id).map(r => [r[TABLE_COL], r[SCHEMA_COL]]));
-  for (const got of raw) {
+  for (const got of all) {
+    if (removed.length >= max) break;
+    seen++;
     const row = bare.has(got.id) ? { ...got, [SCHEMA_COL]: '' } : got;
+    const clock = rowLimit(row, now, sure);
+    const { limit } = clock;
     const read = bad.has(row.id) ? null : readRaw(row, exportId, limit);
+    if (!bad.has(row.id) && clock.wait && held.length < HELD_MAX && waitsForClock(row, read, exportId, limit, clock.wait)) {
+      held.push(row.id);
+      late = Math.max(late, clock.late);
+      continue;
+    }
+    removed.push(row.id);
+    if (read && clock.late && !clock.wait) late = Math.max(late, clock.late); // seule une ligne vérifiée dit le retard
     if (!read) {
       rejected++;
       continue;
@@ -169,13 +227,24 @@ export function planUnpack(journalRows, journalTable, { exportId = null, max = I
     added.push(...rows);
     if (read.lot) noteGaps(gaps, read.table, read.lot, !isBlank(row[RESEND_COL]));
   }
-  const removed = raw.map(r => r.id);
   const plain = map => Object.fromEntries(map);
   return {
     added, removed, actions: unpackActions(journalTable, added, removed),
-    missing: plain(gaps.missing), big: plain(gaps.big), arrived: plain(gaps.arrived), resent: [...gaps.resent], tally: plain(gaps.tally), rejected, left: all.length - raw.length,
+    missing: plain(gaps.missing), big: plain(gaps.big), arrived: plain(gaps.arrived), resent: [...gaps.resent], tally: plain(gaps.tally),
+    recent: Object.fromEntries([...gaps.recent].map(([table, byPrefix]) => [table, [...byPrefix]])), rejected, left: all.length - seen,
     ...(ended === undefined ? {} : { ended }),
+    ...(late || held.length ? { clock: { late: Math.round(late), held: held.length } } : {}),
   };
+}
+
+// Deux postes qui déplient en même temps les mêmes lignes reçues en faisaient chacun des versions (audit du 22 décembre : 4 lignes
+// sur 84, à onze postes). Le lot du dépliage commence donc par écrire dans chaque ligne reçue qu'il va effacer (`removed`, lues dans
+// `rows`) : Grist refuse le lot entier si l'une d'elles n'existe plus (« non-existent record », vérifié en 1.7.23), donc le second
+// poste n'écrit rien. La valeur écrite doit changer la cellule (Grist laisse passer une mise à jour sans effet sur une ligne
+// disparue) : la marque APPLIED_COL est inversée, juste avant que la ligne soit effacée.
+export function claimActions(journalTable, rows, removed) {
+  const applied = new Map(rows.map(r => [r.id, isTrue(r[APPLIED_COL])]));
+  return chunk(removed).map(part => ['BulkUpdateRecord', journalTable, part, { [APPLIED_COL]: part.map(id => !applied.get(id)) }]);
 }
 
 // Lignes dépliées (`added`, scellées ou non, voir trust.js) ajoutées et lignes reçues (`removed`)
@@ -198,6 +267,12 @@ function noteGaps(gaps, table, lot, resent) {
   add(gaps.arrived, lot.lines.map(l => l.key));
   const was = gaps.tally.get(table);
   if (lot.tally && (!was || lot.tally.t >= was.t)) gaps.tally.set(table, lot.tally);
+  // Les dernières modifications de tous les lots arrivés ensemble comptent, la plus récente de chaque ligne.
+  if (lot.recent) {
+    const byPrefix = gaps.recent.get(table) || new Map();
+    for (const [prefix, time] of lot.recent) byPrefix.set(prefix, Math.max(byPrefix.has(prefix) ? byPrefix.get(prefix) : -Infinity, time));
+    gaps.recent.set(table, byPrefix);
+  }
   if (resent) {
     gaps.resent.add(table);
     gaps.missing.set(table, lot.rest ?? 0);

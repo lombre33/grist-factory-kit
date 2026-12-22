@@ -7,6 +7,8 @@ import {
 import { REFUSED, STATES, compareOrder, compareVersion, completeLists, destColumns, lastMark, latestByKey, pendingLists, sentColumns } from './journal.js';
 import { exchangeColumns } from './exports.js';
 import { noteSent, sentElements } from './descriptions.js';
+import { candidatePool } from './match-key.js';
+import { keyPrefix } from './tally.js';
 
 // Échange, chez le document qui l'administre : ce qu'il fait de chaque type de changement reçu d'un
 // participant (`regles` de l'export : accepter, refuser, ou garder à valider sur la carte), et d'un
@@ -144,7 +146,7 @@ function noteReplaced(plan, copyCols, version, destRow) {
 // Effet noté sur la dernière version d'une clé partie de la SOURCE alors que la destination ne
 // l'avait plus (ou pas encore) : ni l'historique ni les retouches ne la montrent.
 const LEFT = 'partie';
-const SETTLED_GONE = new Set(['suppression', LEFT]);
+export const SETTLED_GONE = new Set(['suppression', LEFT]);
 
 // Retouches faites à la main dans la destination, lues après la recopie : cellules d'une ligne
 // reçue qui diffèrent de la dernière version reçue, et lignes reçues effacées ici alors qu'elles
@@ -190,11 +192,12 @@ export function restoreActions(edits, destTable, copyCols) {
 // ---------------------------------------------------------------------------------------------
 // Recopie
 
-// Lignes de la destination par clé, et celles sans clé par valeur de la colonne de rattachement.
+// Lignes de la destination par clé, et celles sans clé que la valeur de la colonne de rattachement permet de reprendre (voir
+// candidatePool : valeur exacte d'abord, puis valeur tolérante aux espaces insécables, à la casse, aux accents décomposés…).
 function indexDest(destRows, matchCol) {
   const keyed = destRows.filter(r => !isBlank(r[KEY_COL]));
   const unkeyed = matchCol ? destRows.filter(r => isBlank(r[KEY_COL]) && !isBlank(r[matchCol])) : [];
-  return { byKey: groupBy(keyed, r => r[KEY_COL]), unkeyed: groupBy(unkeyed, r => r[matchCol]) };
+  return { byKey: groupBy(keyed, r => r[KEY_COL]), unkeyed: candidatePool(unkeyed, matchCol) };
 }
 
 // Clés parties de la SOURCE d'après les listes pas encore traitées : absentes de la liste la plus
@@ -270,7 +273,7 @@ function versionEffect(ctx, key, version, gone) {
   if (isTrue(version.row[DELETE_COL]) || gone.has(key)) return deletionEffect(ctx, version, here);
   if (ctx.archived.has(key)) return 'modif'; // ligne gardée en archive, revenue à la SOURCE
   // Sans clé ici : un ajout, ou le rattachement d'une ligne sans clé (colonne commune).
-  if (!here) return ctx.matchFrom && ctx.dest.unkeyed.get(version.row[ctx.matchFrom])?.length ? 'modif' : 'ajout';
+  if (!here) return ctx.matchFrom && ctx.dest.unkeyed.has(version.row[ctx.matchFrom]) ? 'modif' : 'ajout';
   return withoutEffect(ctx, version, here) ? '' : 'modif';
 }
 
@@ -288,9 +291,8 @@ function writeEffect(ctx, plan, key, version, state) {
   const here = ctx.dest.byKey.get(key);
   if (isTrue(version.row[DELETE_COL]) && !ctx.hub && (state === 'suppression' || state === LEFT)) plan.gone.add(key);
   if (!state || state === LEFT || plan.gone.has(key)) return state;
-  const candidates = !here && ctx.matchFrom ? ctx.dest.unkeyed.get(version.row[ctx.matchFrom]) : null;
-  if (candidates && candidates.length) {
-    const row = candidates.shift();
+  const row = !here && ctx.matchFrom ? ctx.dest.unkeyed.take(version.row[ctx.matchFrom]) : null;
+  if (row) {
     plan.attached.push([row, version]);
     noteReplaced(plan, ctx.copyCols, version, row);
     return 'modif';
@@ -353,15 +355,71 @@ function consolidationActions({ destTable, journalTable, copyCols, exchange, del
 const FIX_STEP = 0.001;
 function fixActions(destTable, fixes, copyCols, deleteCol, now) {
   const order = f => (typeof f.version.order === 'number' ? f.version.order : now) + FIX_STEP;
-  const kept = fixes.filter(f => f.here).flatMap(f => f.here.map(row => [row.id, order(f)]));
+  const kept = fixes.filter(f => f.here).flatMap(f => f.here.map(row => [row.id, order(f), f.key]));
   const added = deleteCol ? fixes.filter(f => !f.here) : [];
   return [
-    ...chunk(kept).map(part => ['BulkUpdateRecord', destTable, part.map(([id]) => id), { [ORDER_COL]: part.map(([, at]) => at) }]),
+    ...chunk(kept).map(part => ['BulkUpdateRecord', destTable, part.map(([id]) => id),
+      { [KEY_COL]: part.map(([, , key]) => key), [ORDER_COL]: part.map(([, at]) => at) }]),
     ...chunk(added).map(part => ['BulkAddOrUpdateRecord', destTable, { [KEY_COL]: part.map(f => f.key) }, {
       ...Object.fromEntries(copyCols.map(([from, to]) => [to, part.map(f => f.version.row[from] ?? null)])),
       [DELETE_COL]: part.map(() => true), [ORDER_COL]: part.map(order),
     }, { on_many: 'all' }]),
   ];
+}
+
+// Verrou optimiste (Échange) : la recopie lit la destination, puis écrit. Une saisie faite ici entre les deux serait écrasée
+// alors qu'elle est déjà partie chez l'autre, qui ne la renvoie pas (son écho est tu). Toute l'écriture échoue donc si l'une
+// des lignes qu'elle touche n'a plus l'heure (MajLe) qu'on a lue, ou n'est plus là ; le passage suivant relit.
+// Mécanisme : un « ajout ou mise à jour » qui ne met rien à jour (chaque ligne est retrouvée par son numéro et son heure), et
+// dont l'ajout, lui, ne peut qu'échouer (numéro au-delà de ce que Grist accepte). `ids` : lignes de `destRows` à garder intactes.
+const GUARD_ID = 1000001;
+export function unchangedGuard(destTable, destRows, ids) {
+  const byId = new Map(destRows.map(r => [r.id, r]));
+  const rows = [...new Set(ids)].map(id => byId.get(id)).filter(r => r && ORDER_COL in r);
+  return chunk(rows).map(part => ['BulkAddOrUpdateRecord', destTable,
+    { id: part.map(r => r.id), [ORDER_COL]: part.map(r => r[ORDER_COL] ?? null) }, { id: part.map(() => GUARD_ID) },
+    { update: false, add: true, on_many: 'all' }]);
+}
+// L'erreur que rend ce verrou quand la destination a changé (le texte de Grist varie selon sa version).
+export const changedMeanwhile = e => /KeyError 'id'|Row ID too high/.test(String(e?.message || e));
+
+// Grist recalcule, à la fin d'un lot d'écritures, la formule de déclenchement MajLe de toute ligne dont une colonne suivie a
+// changé. Seules en sont épargnées les lignes dont la DERNIÈRE action du lot écrit elle-même MajLe : Grist oublie ses
+// exemptions à chaque action, et une écriture qui ne change rien est écartée avant d'exempter (grist-core,
+// sandbox/grist/engine.py : `_prevent_recompute_map`, `trim_update_action`). Sans les actions ci-dessous, une version reçue
+// prenait donc l'heure de la recopie (les marques du journal s'écrivent après elle) et l'emportait sur des modifications plus
+// récentes faites ailleurs, qui se perdaient. Les heures sont réécrites en dernier, par deux actions : la première d'un
+// cheveu plus tard, pour que la seconde change bien la valeur. `actions` : les écritures d'un lot, où chaque écriture de
+// MajLe donne aussi la clé de la ligne ; rend les actions à ajouter à la fin du même lot (aucune si aucune heure n'y est posée).
+const NUDGE_S = 0.001;
+// clé -> heure de la version, pour les lignes dont ces écritures posent MajLe.
+function versionTimes(destTable, actions) {
+  const times = new Map();
+  for (const [, table, ids, values] of actions) {
+    if (table !== destTable || !values?.[ORDER_COL]) continue;
+    (values[KEY_COL] || ids[KEY_COL]).forEach((key, i) => {
+      const at = values[ORDER_COL][i];
+      if (typeof at === 'number') times.set(key, at); // sans heure (null) : Grist la pose, comme à toute écriture d'ici
+    });
+  }
+  return times;
+}
+
+// Le début des clés que ces écritures font recalculer, noté avec l'heure dans la ligne 'echange' (voir origin, formulas.js) ;
+// null au-delà de SWAP_KEYS_MAX (l'heure seule les désigne alors).
+export const SWAP_KEYS_MAX = 2000;
+export function writtenKeys(destTable, actions) {
+  const keys = [...versionTimes(destTable, actions).keys()];
+  return keys.length > SWAP_KEYS_MAX ? null : keys.map(keyPrefix);
+}
+
+export function keepTimes(destTable, actions) {
+  const times = versionTimes(destTable, actions);
+  if (!times.size) return [];
+  const keys = [...times.keys()];
+  const write = shift => ['BulkAddOrUpdateRecord', destTable, { [KEY_COL]: keys },
+    { [ORDER_COL]: keys.map(key => times.get(key) + shift) }, { on_many: 'all', add: false }];
+  return [write(NUDGE_S), write(0)];
 }
 
 // Écarts laissés par un refus : dernière version d'une clé refusée que la ligne d'ici n'a pas
@@ -435,14 +493,20 @@ export function planConsolidation({
   plan.stats.removed += removed.length;
   const removeIds = removed.flatMap(key => dest.byKey.get(key).map(r => r.id));
   for (const key of removed) if (latest.has(key)) plan.before.set(latest.get(key).id, { n: numbers.get(key) });
+  // Les lignes d'ici que ces écritures modifient ou effacent (voir unchangedGuard).
+  const touched = [...plan.upserts.flatMap(v => (dest.byKey.get(v.row[KEY_COL]) || []).map(r => r.id)), ...plan.attached.map(([row]) => row.id), ...removeIds];
   return {
+    touched,
     actions: [
       ...consolidationActions({ destTable, journalTable, copyCols, exchange, deleteCol: ctx.deleteCol, archive: archive && !exchange, uncheck: archived.size > 0 || (archive && !exchange) }, { ...plan, removeIds, listGone, leftGone }),
     ],
     stats: plan.stats, gone, attached: plan.attached,
     pending: plan.pending.map(item => ({ ...item, n: numbers.get(item.key) || null })),
     waiting: plan.waiting.map(item => ({ ...item, n: numbers.get(item.key) || null })),
-    fix: { actions: fixActions(destTable, plan.fixes, copyCols, ctx.deleteCol, now), keys: plan.fixes.map(f => f.key) },
+    fix: {
+      actions: fixActions(destTable, plan.fixes, copyCols, ctx.deleteCol, now), keys: plan.fixes.map(f => f.key),
+      touched: plan.fixes.flatMap(f => (f.here || []).map(r => r.id)),
+    },
   };
 }
 

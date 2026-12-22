@@ -86,7 +86,9 @@ const journalMode = (note, t) => `${t(`diag.mode.${JOURNAL_MODES[note.mode] || '
 const reserveFact = (note, t) => t(note.reserve ? (note.reserved ? 'diag.reserve.set' : 'diag.reserve.waiting') : 'diag.no');
 // Une ligne par table d'une note : `{ table: valeur }` devient « table: … ».
 const perTable = (byTable, say) => Object.entries(byTable || {}).map(([table, value]) => say(table, value));
-const gapFacts = (results, t) => results.flatMap(r => perTable(r && r.tally, (table, g) => t('diag.gap', { table, got: String(g.got), expected: String(g.expected) })));
+const gapFacts = (results, t) => results.flatMap(r => perTable(r && r.tally, (table, g) => (g.late
+  ? t('diag.late', { table, late: String(g.late) })
+  : t('diag.gap', { table, got: String(g.got), expected: String(g.expected) }))));
 const suspectFact = (suspect, t) => (suspect ? t(suspect.flood ? 'diag.suspect.flood' : 'diag.suspect', { n: String(suspect.n || 0), when: when((suspect.at || 0) * 1000) }) : '');
 const errorFacts = (results, journal) => results.filter(r => r && r.error).map(r => `${r.table || journal}: ${clip(r.text || r.error)}`);
 
@@ -170,7 +172,7 @@ const sendLines = (source, t) => {
 const receiveLines = (target, t) => {
   if (!target || !target.journals.length) return [t('diag.recv.none')];
   return [
-    target.compare === false ? t('diag.recv.compare') : null,
+    target.compare === false ? t(target.look ? 'diag.recv.look' : 'diag.recv.compare') : null,
     target.visible === undefined ? null : t('diag.recv.visible', { value: t(target.visible ? 'diag.yes' : 'diag.recv.hidden') }),
     ...target.journals.flatMap(j => journalLines(j, t)),
   ];
@@ -179,7 +181,7 @@ const receiveLines = (target, t) => {
 const errorLines = (errors, t) => (errors.length ? errors.map(e => `${when(e.at)} ${clip(e.text)}`) : [t('diag.errors.none')]);
 
 // Texte du diagnostic. `facts` : { version, served, origin, access, at (ms), agent, source
-// ({ ownerOnly, exports, unsafe, charge, kinds } ou null), target ({ journals, compare } ou null),
+// ({ ownerOnly, exports, unsafe, charge, kinds } ou null), target ({ journals, compare, look } ou null),
 // errors ([{ at, text }]), t }. `access` : 'reader', 'editor' ou 'owner'.
 export function diagnosticText({ version, served, origin, access, at, agent, source, target, errors = [], t }) {
   return [

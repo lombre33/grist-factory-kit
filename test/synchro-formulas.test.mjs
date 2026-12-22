@@ -39,6 +39,13 @@ test('table Synchro : ses colonnes, et des formules qui nomment les tables des e
   assert.match(lot, /if capped and rest is not None: lot\["restant"\] = rest/, 'seul un lot ordinaire annonce le reste');
   assert.match(lot, /if capped and not swap\.id:\n  tr = Synchro\.lookupOne\(Synchro_Export=\$Synchro_Export, Synchro_Table=\$Synchro_Table, Synchro_Type="suivi"\)\n  head = str\(tr\.Synchro_Ids or ""\)\.split\(":"\)\[0\]/, 'bilan : nombre de clés lu dans la ligne suivi');
   assert.match(lot, /lot\["bilan"\] = \{"n": int\(head\), "t": int\(st\["t"\]\)\}/, 'annonce : nombre de clés et heure de leur dernier changement, pas en Échange');
+  // Les dernières modifications : lues sur les lignes recalculées le plus récemment (une seule lecture de RecalculLe pour toutes les lignes),
+  // MajLe seulement sur ces lignes (la lire sur toutes coûtait plus de 100 ms par écriture à 10 000 lignes), début de clé et heure en secondes.
+  assert.match(lot, /stamped = \[\(getattr\(r, "RecalculLe", None\) or 0, r\) for r in src\.all\]\n\s+hit = \[r for x, r in stamped if x > c or r\.id in again\]/, 'la fenêtre et les dernières modifications partagent une lecture');
+  assert.match(lot, /for x, r in heapq\.nlargest\(24, stamped, key=lambda p: p\[0\]\):/, 'les 24 dernières lignes recalculées');
+  assert.match(lot, /last\.append\(\[str\(r\.id_sync\)\[:10\], int\(v\(r\.MajLe\)\)\]\)/, 'début de la clé et heure de MajLe en secondes');
+  assert.match(lot, /if last: lot\["bilan"\]\["r"\] = last\[:12\]/, 'douze annonces au plus');
+  assert.doesNotMatch(lot.slice(lot.indexOf('stamped')).replace(/for x, r in heapq.*\n/, ''), /for r in src\.all:\n\s+.*MajLe/, 'MajLe n\'est jamais lue sur toutes les lignes');
   // Variables en minuscules : une table nommée T ou D (majuscule, comme toute table Grist) ne
   // les masque pas.
   assert.doesNotMatch(lot, /\b[A-Z] = /);
@@ -50,21 +57,20 @@ test('table Synchro : ses colonnes, et des formules qui nomment les tables des e
   assert.match(lot, /if capped and n > max\(budget, room\):\n    big\.append\(r\.id_sync\)\n    continue/, 'une ligne plus grosse qu\'un envoi est signalée');
   assert.match(lot, /if capped and out and size \+ n > budget: break/, 'la première ligne part seule, même au-delà du plafond');
   assert.match(lot, /  if not capped and size > 2000000: return json\.dumps\(\{"lignes": \[\], "total": len\(rows\), "trop": True\}\)/, 'instantané public plafonné');
-  assert.match(lot, /  hit = \[r for r in src\.all if \(getattr\(r, "RecalculLe", None\) or 0\) > c or r\.id in again\]\n  hit = \[r for r in hit if r\.id_sync and keep\(r\)\]\n/,
+  assert.match(lot, /  stamped = \[\(getattr\(r, "RecalculLe", None\) or 0, r\) for r in src\.all\]\n  hit = \[r for x, r in stamped if x > c or r\.id in again\]\n  hit = \[r for r in hit if r\.id_sync and keep\(r\)\]\n/,
     'seule RecalculLe (un nombre) est lue sur toutes les lignes, clé et filtre sur les lignes recalculées ou à renvoyer');
   assert.match(lot, /if \$Synchro_Type != "lot": rows = \[r for r in src\.all if r\.id_sync and keep\(r\)\]/, 'instantané et fichiers : toutes les lignes');
-  assert.match(lot, /  recent = set\(r\.id for r in touched if r\.MajLe and r\.MajLe >= cut and not \(mute and echo\(r\)\)\)/,
+  assert.match(lot, /  mine = set\(i for i, x in origins\.items\(\) if mute and x == \$Synchro_Export\)\n  recent = set\(r\.id for r in touched if r\.MajLe and r\.MajLe >= cut and r\.id not in mine\)/,
     'une ligne reçue par l\'Échange ne repart pas vers l\'autre document, même dans les 5 secondes');
   assert.match(lot, /  mute = swap\.id and swap\.Synchro_Colonnes != "plusieurs"\n/,
     'Échange à plusieurs : ce qu\'envoie un participant repart vers les autres');
-  assert.match(lot, /  fresh = set\(\) if mute else set\(r\.id for r in touched if r\.id not in recent and echo\(r\)\)/,
-    'une ligne reçue par l\'Échange part vers les autres exports (relais), à l\'heure de sa version');
-  assert.match(lot, /undone = set\(r\.id for r in touched if r\.id not in recent and r\.id not in fresh and not echo\(r\)\)/,
+  assert.match(lot, /  fresh = set\(r\.id for r in touched if r\.id not in recent and r\.id not in mine and origins\[r\.id\] is not None\)/,
+    'une ligne reçue d\'un Échange part vers les autres exports (relais), même à deux, à l\'heure de sa version');
+  assert.match(lot, /undone = set\(r\.id for r in touched if r\.id not in recent and r\.id not in fresh and origins\[r\.id\] is None\)/,
     'une ligne annulée (RecalculLe récent, MajLe ancienne) repart');
-  assert.match(lot, /  stamps = \[x\.Sync_Etat for x in Synchro\.lookupRecords\(Synchro_Type="echange"\) if isinstance\(x\.Sync_Etat, \(int, float\)\)\]/,
-    'heures des dernières consolidations d\'Échange');
-  assert.match(lot, /    t, m = v\(getattr\(r, "RecalculLe"\)\) or 0, v\(r\.MajLe\) or 0\n    return any\(abs\(t - s\) < 1 and m < s for s in stamps\)/,
-    'écho : ligne recalculée par la consolidation, MajLe plus ancienne qu\'elle');
+  assert.match(lot, /  for x in Synchro\.lookupRecords\(Synchro_Type="echange"\):\n    e = x\.Sync_Etat\n/, 'recopies récentes de tous les exports');
+  assert.match(lot, /    near = \[\(abs\(t - s\), x\) for s, keys, x in stamps if abs\(t - s\) < 1 and m < s and \(keys is None or key in keys\)\]\n    return min\(near\)\[1\] if near else None/,
+    'écho : ligne écrite par une recopie (sa clé, son heure), MajLe plus ancienne qu\'elle');
   assert.match(lot, /  swap = Synchro\.lookupOne\(Synchro_Export=\$Synchro_Export, Synchro_Type="echange"\)\n/);
   assert.match(lot, /if len\(touched\) > \(0 if swap\.id else 20\) and len\(touched\) == sum\(1 for r in src\.all if r\.id_sync and keep\(r\)\): undone = set\(\)/, 'un rechargement du document n\'est pas une annulation');
   assert.match(lot, /if r\.id in undone: return v\(getattr\(r, "RecalculLe"\)\)/, 'une annulation part à son heure');
@@ -84,8 +90,9 @@ test('suivi des clés et envoi coupé : une colonne de déclenchement, nommée c
   const { state } = syncFormulas(['Contacts']);
   const mark = syncColumns(['Contacts']).find(c => c.id === 'Sync_Etat');
   assert.deepEqual(mark, { id: 'Sync_Etat', type: 'Any', isFormula: false, formula: state, recalcWhen: 0 });
-  assert.match(state, /^import json\nif \$Synchro_Type == "echange": return NOW\(\)\.timestamp\(\)\nif \$Synchro_Type == "lot":\n  lot = json\.loads\(\$Synchro_Lot or "\{\}"\)\n  if lot\.get\("depuis"\) and not lot\.get\("renvoi"\):\n/,
-    'lot : un renvoi coupé ne pose pas de marque');
+  assert.match(state, /^import json\nif \$Synchro_Type == "echange":\n  now = NOW\(\)\.timestamp\(\)\n/, 'echange : l\'heure de la recopie');
+  assert.match(state, /  return json\.dumps\(\[e for e in old if e\[0\] > now - 10\] \+ \[\[now, wrote\]\]\)\nif \$Synchro_Type == "lot":\n  lot = json\.loads\(\$Synchro_Lot or "\{\}"\)\n  if lot\.get\("depuis"\) and not lot\.get\("renvoi"\):\n/,
+    'echange : les recopies des deux dernières fenêtres ; lot : un renvoi coupé ne pose pas de marque');
   assert.match(state, /    return min\(value, lot\["depuis"\]\) if value else lot\["depuis"\]\n  return value\nif \$Synchro_Type != "suivi": return value\n/, 'la plus ancienne date reste');
   assert.match(state, /  b = h \* 256 >> 32\n  sums\[b\] = \(sums\[b\] \+ h\) & 0xffffffff\n  if r\.id > top: fresh\[b\] = \(fresh\[b\] \+ h\) & 0xffffffff/,
     'une somme par seau, et celle des lignes nouvelles (numéro au-delà de top)');

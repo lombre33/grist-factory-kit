@@ -1,7 +1,7 @@
 // CIBLE : ce qu'un passage de recopie garde pour l'onglet (voir target/loop.js), en fonctions pures :
 // arrivées suspectes, fin d'envoi, tables proposées, pièces jointes attendues, et la carte d'une
 // table (historique, retouches, changements à valider, écarts d'un refus).
-import { KEY_COL } from './common.js';
+import { KEY_COL, crc32 } from './common.js';
 import { recentChanges, sentColumns } from './journal.js';
 import { filesState, short } from './files.js';
 
@@ -71,16 +71,16 @@ export const driftResult = (drift, labelCol, droppedCols) => ({
 
 // Ce que la carte montre d'une table : compteurs, colonne qui nomme les lignes, historique depuis
 // la visite précédente (`lastVisit`, secondes ; dont les colonnes ajoutées par la SOURCE, `added`),
-// valeurs retouchées à la main (`drift`). Table verrouillée que la personne ne peut pas recopier
-// (`locked`) : rien de plus.
-export function tableResult({ entry, stats, copyCols, types, links, relinkable, formulas, structure, numbers, drift, dropped, pending, gaps, files, error, locked }, groups, lastVisit) {
+// valeurs retouchées à la main (`drift`), doublons du rattachement (`matching`, voir match-report.js). Table verrouillée que la
+// personne ne peut pas recopier (`locked`) : rien de plus.
+export function tableResult({ entry, stats, copyCols, types, links, relinkable, formulas, structure, numbers, drift, dropped, pending, gaps, files, matching, error, locked }, groups, lastVisit) {
   if (error) return { table: entry.table, error };
   if (locked) return { table: entry.table, stats, dest: entry.dest, locked: true };
   const labelCol = copyCols.some(([from]) => from === entry.label) ? entry.label : (copyCols[0] || [])[0];
   const recent = recentChanges(groups.get(entry.table) || [], labelCol, lastVisit, Infinity, { copyCols, numbers });
   const added = (entry.addedCols || []).filter(a => a.at > (lastVisit || 0));
   return {
-    table: entry.table, stats, dest: entry.dest, copyCols, labelCol, labelCols: copyCols.map(([c]) => c), types, links, formulas, structure: structure || null, recent, added, files,
+    table: entry.table, stats, dest: entry.dest, copyCols, labelCol, labelCols: copyCols.map(([c]) => c), types, links, formulas, structure: structure || null, recent, added, files, matching: matching || null,
     relinkable: (relinkable || []).map(s => ({ from: s.from, to: s.to, list: s.list, target: s.target })),
     ...driftResult(drift, labelCol, dropped), ...reviewResult(pending, gaps, labelCol),
   };
@@ -88,7 +88,10 @@ export function tableResult({ entry, stats, copyCols, types, links, relinkable, 
 
 // Ce que la carte d'une table montre en plus des compteurs.
 export const cardShape = (result = {}) => JSON.stringify([
-  result.drift || [], result.driftCount || 0, result.pendingIds || [], result.gapCount || 0, result.files || null, result.structure || null, result.relinkable || [],
+  result.drift || [], result.driftCount || 0, result.pendingIds || [], result.gapCount || 0, result.files || null, result.structure || null, result.relinkable || [], result.matching || null,
   (result.links || []).map(s => [s.to, s.target, Boolean(s.list)]),
 ]);
 export const wrote = stats => Boolean(stats && stats.added + stats.updated + stats.removed);
+// L'historique que la carte montre a-t-il changé ? Un autre poste a pu recopier : cette page n'a alors rien écrit, mais son écran
+// doit suivre. Une empreinte de chaque ligne de l'historique (heure, clé, état) suffit à le dire.
+export const historyShape = (result = {}) => `${(result.recent || []).length}:${crc32((result.recent || []).map(c => `${c.at} ${c.key} ${c.state}`).join('\n'))}`;
