@@ -2,6 +2,19 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.53.0 : `GfsLink.demander` et `GfsLink.onDemande` : demander à une autre app d'écrire chez elle (demande de Board+, décision du porteur de GFS, 23/12/2026)
+
+Board+ veut créer des événements dans Calendar+ : le courtier de GFS refuse à une app la table d'une autre (chaque app n'écrit que chez elle), et le porteur de GFS a dit oui à « Calendar+ crée l'événement ». Le contrat est écrit dans les contrats de GFS, 5.4 point 30, sur le modèle de `fabriquer` ; GFS le code (courtier, déclarations, file, délais).
+
+- **`GfsLink.demander({ app, action, valeurs })`** : l'app qui demande. Aujourd'hui une seule action, `evenement.creer`, avec `valeurs: { evenements: [{ titre, debut, fin?, agenda?, lieu?, note? }] }` (1 à 200 événements ; dates `AAAA-MM-JJ` ou `AAAA-MM-JJTHH:MM`, de la même forme pour `debut` et `fin` ; `fin` d'une journée entière = dernier jour compris). Le kit vérifie la forme avant de partir. Rend `{ crees: [{ index, id, agenda? }], refuses: [{ index, code, raison }] }`.
+- **`GfsLink.onDemande(fn)`** : l'app qui reçoit. `fn({ de: { app }, action, valeurs })` écrit chez elle avec son propre manifeste et rend `{ crees, refuses }` ; une demande arrivée avant l'abonnement attend ; une forme hors contrat est rejetée par `GFS_REFUSE`.
+- **Rien ne se déclare sans l'app** : une app déclare `actions.demander: [{ app, actions }]` (celle qui demande) ou `actions.accepte: [{ action }]` (celle qui reçoit) dans son `gfs.json` ; GFS n'en écrit aucune à sa place.
+- **`js/demande-message.js`** (la vérification des quatre sens de l'appel, sans autre import que `once`) et **`js/demande-link.js`** (`createDemande`, sorti de `gfs-link.js` pour rester sous les 600 lignes de code).
+
+### Version et essais
+
+- **`KIT_VERSION`** dit `0.53.0`. `test/gfs-link.test.mjs` : six essais de plus (la forme refusée avant de partir, la réponse lue, l'abonné appelé, la demande arrivée avant l'abonné, la forme mal formée rejetée, hors GFS).
+
 ## 0.52.0 : les composants communs (bouton, grisé, écran vide, onglets, titre de section) et les boutons grisés des fenêtres (demande de Grist-BI, décision du porteur de GFS, 23/12/2026)
 
 Grist-BI a mesuré son interface (audit du 22/12) : 26 sortes de boutons, 134 écrans sur 159 avec au moins deux bleus pleins, cinq rendus du grisé (contraste de 1,51:1 pour des flèches), sept tailles de titre. Elle a demandé un composant commun plutôt que d'en recoder un. Le porteur de GFS : « oui, tu peux mettre le kit à jour pour que les apps prennent les bonnes pratiques dès le départ et se mettent ensuite à jour ». GFS et toutes les apps prennent donc les mêmes.

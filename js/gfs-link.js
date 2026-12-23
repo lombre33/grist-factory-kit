@@ -28,6 +28,8 @@
 //   GfsLink.attach({ table, colonne, mode?, fichiers: [{ ligne, fichier, nom }] })   // GFS joint ces PDF que l'app vient de fabriquer à la cellule « Pièces jointes » de leur ligne : { colonne, probleme, joints, echecs } (5.4, point 12)
 //   GfsLink.fabriquer({ app, modele, format, table, lignes, periode?, nom?, valeurs? })   // une autre app (Publipostage+) fabrique un fichier d'après un modèle et des lignes de Grist, cachée, sans rien ouvrir : { fichier, nom, type, modele } (5.4, point 20)
 //   GfsLink.onFabriquer(fn)                      // l'app qui fabrique : fn({ de, modele, format, table, lignes, periode, nom }) rend { fichier, nom?, modele? } (un File du format demandé) ou lève une erreur (5.4, point 20)
+//   GfsLink.demander({ app, action, valeurs })   // une autre app (Calendar+) écrit chez elle ce que cette app lui demande, cachée (5.4, point 30) : `evenement.creer` avec { evenements: [{ titre, debut, fin?, agenda?, lieu?, note? }] } ; rend { crees: [{ index, id, agenda? }], refuses: [{ index, code, raison }] } ; GFS refuse (`GFS_REFUSE`) tant que les deux apps ne l'ont pas déclaré (`actions.demander`, `actions.accepte`)
+//   GfsLink.onDemande(fn)                        // l'app qui reçoit : fn({ de, action, valeurs }) écrit avec son propre manifeste et rend { crees, refuses } (un élément par événement demandé, par son index) ou lève une erreur
 //   GfsLink.onDelete(fn), GfsLink.onDuplicate(fn)   // GFS met à la corbeille ou copie un fichier de l'app qui tient à plus qu'une ligne (un formulaire : sa section, sa table, son lien) : fn({ fichier, raison | nom }) rend { fait, dit? } | { id, nom?, dit? } (5.4, points 10 et 11)
 //   GfsLink.openSettings({ section }), openApps(), openApp(id), showFile({ app, id, type }), reload(), createPlaces()   // les boutons « jamais d'impasse » (js/gfs-redirections.js, 5.4 points 23 à 28)
 //   GfsLink.onClose(fn)                          // GFS va remplacer l'app par une autre (fenêtre des apps, fichier d'une autre app, lien) : fn({ raison }) enregistre ce qui attend ou pose sa question (Enregistrer, Abandonner, Annuler), puis rend vrai si l'app peut partir, faux si la personne reste (5.4, point 3)
@@ -66,6 +68,7 @@ import { normalizeAttach, normalizeDeposit } from './deposit-message.js';
 import { normalizeOrigins } from './origins-message.js';
 import { normalizeBar, normalizeIdentity } from './context-message.js';
 import { fabricationArgs, fabricationReply, normalizeFabricated, normalizeFabrication } from './fabrication-message.js';
+import { createDemande } from './demande-link.js';
 import { normalizeExtensions, normalizeLibraries, normalizeNatives } from './libraries-message.js';
 import { createRedirections } from './gfs-redirections.js';
 
@@ -330,6 +333,7 @@ function receiveCall(link, message) {
     if (link.fabriqueHandler) deliverFabrication(link, request); else link.earlyFabrications.push(request);
     return;
   }
+  if (message.nom === 'demande') { link.demande.receive(id, message.args); return; }
   if (message.nom !== 'ouvrir') {
     if (id !== null) post(link, { type: 'erreur', id, code: 'GFS_INCONNU', message: `Appel inconnu : ${String(message.nom).slice(0, 60)}` });
     return;
@@ -532,6 +536,7 @@ function start(link, timeoutMs) {
 // `localStorage`), `timeoutMs` du délai du contexte.
 export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TIMEOUT_MS } = {}) {
   const link = newLink(host);
+  link.demande = createDemande(link, { call, failure, deliver, post }); // `demander` et `onDemande` (5.4, point 30)
   const ready = start(link, timeoutMs);
   return Object.freeze({
     hosted: link.hosted,
@@ -566,11 +571,13 @@ export function createGfsLink({ host = globalThis.window, timeoutMs = CONTEXT_TI
     openFile: target => openFile(link, target),
     deposit: request => deposit(link, request),
     fabriquer: request => fabricate(link, request),
+    demander: request => link.demande.ask(request),
     attach: request => attach(link, request),
     // Un lien `mailto:` ou `tel:` suivi dans le cadre isolé de GFS le fait mourir (contrats 1.3, point 1) : hébergée, l'app l'ouvre dans un nouvel onglet. Seule, faux.
     opensInNewTab: href => link.hosted && /^(?:mailto|tel):/i.test(String(href == null ? '' : href).trim()),
     onOpen: fn => onOpen(link, fn),
     onFabriquer: fn => onFabriquer(link, fn),
+    onDemande: fn => link.demande.on(fn),
     onClose: fn => setHandler(link, 'closeHandler', fn),
     onStay: fn => setHandler(link, 'stayHandler', fn),
     onDelete: fn => setHandler(link, 'deleteHandler', fn),

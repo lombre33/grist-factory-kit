@@ -1407,3 +1407,81 @@ test('createPlaces : la réponse est { cree: true } ou { cree: false, raison } �
   fake.replyTo('creerLieux', { cree: false, raison: 'autre chose' });
   assert.deepEqual(await odd, { cree: false, raison: 'inconnue' });
 });
+
+// ---------- `demander` et `onDemande` : demander à une autre app d'écrire chez elle, cachée (contrats de GFS, 5.4 point 30) ----------
+
+const EVENTS = { evenements: [{ titre: 'Réunion', debut: '2026-12-30T14:00', fin: '2026-12-30T15:30', agenda: 'Équipe', lieu: 'Salle 12', note: 'Apporter le plan.' }, { titre: 'Bilan', debut: '2027-01-04', fin: '2027-01-05' }] };
+const DEMAND = { app: 'calendrier', action: 'evenement.creer', valeurs: EVENTS };
+
+test('demander : seule, sans GFS, la demande est rejetée sans rien envoyer', async () => {
+  await assert.rejects(GfsLink.demander(DEMAND), /GFS absent/);
+});
+
+test('demander : la demande part telle qu\'elle est écrite, la réponse est { crees, refuses } nettoyée', async () => {
+  const fake = gfs();
+  const link = createGfsLink({ host: fake.host });
+  const asked = link.demander({ ...DEMAND, inconnu: 'pas envoyé' });
+  assert.equal(fake.calls('demander').length, 1);
+  assert.deepEqual(fake.calls('demander')[0].args, DEMAND, 'seuls les champs du contrat partent');
+  fake.replyTo('demander', { crees: [{ index: 0, id: 41, agenda: 'Équipe', inconnu: 'pas gardé' }], refuses: [{ index: 1, code: 'GFS_ACCES', raison: 'Agenda en lecture seule.' }, { index: 1, code: 'GFS_ACCES', raison: 'doublon' }, { index: 7 }], autre: 'pas gardé' });
+  assert.deepEqual(await asked, { crees: [{ index: 0, id: '41', agenda: 'Équipe' }], refuses: [{ index: 1, code: 'GFS_ACCES', raison: 'Agenda en lecture seule.' }] });
+});
+
+test('demander : une forme hors contrat est refusée tout de suite par GFS_REFUSE, sans rien envoyer', async () => {
+  const fake = gfs();
+  const link = createGfsLink({ host: fake.host });
+  const one = patch => ({ ...DEMAND, valeurs: { evenements: [{ titre: 'x', debut: '2026-12-30', ...patch }] } });
+  const bad = [null, 'x', { ...DEMAND, app: '' }, { ...DEMAND, app: 'a b' }, { ...DEMAND, action: 'evenement.supprimer' }, { ...DEMAND, valeurs: null }, { ...DEMAND, valeurs: { evenements: [] } },
+    { ...DEMAND, valeurs: { evenements: Array.from({ length: 201 }, () => ({ titre: 'x', debut: '2026-12-30' })) } }, { ...DEMAND, valeurs: { evenements: [{ debut: '2026-12-30' }] } },
+    one({ titre: '' }), one({ titre: 'T'.repeat(201) }), one({ debut: '2026-02-30' }), one({ debut: '2026-12-30T24:00' }), one({ fin: '2026-12-29' }), one({ fin: '2026-12-30T10:00' }),
+    one({ agenda: '' }), one({ lieu: 'L'.repeat(201) }), one({ note: 'N'.repeat(2001) }), one({ couleur: 'rouge' }), { ...DEMAND, valeurs: { ...EVENTS, plus: 1 } }];
+  for (const asked of bad) await assert.rejects(link.demander(asked), error => error.code === 'GFS_REFUSE', JSON.stringify(asked).slice(0, 60));
+  assert.equal(fake.calls('demander').length, 0, 'rien n\'est parti');
+  const edge = link.demander(one({ titre: 'T'.repeat(200), note: 'N'.repeat(2000), fin: '2026-12-30' }));
+  assert.equal(fake.calls('demander').length, 1, 'aux limites, la demande part');
+  fake.replyTo('demander', {});
+  assert.deepEqual(await edge, { crees: [], refuses: [] });
+});
+
+test('demander : un refus de GFS ou de l\'app qui reçoit garde son code et sa phrase', async () => {
+  const fake = gfs();
+  const link = createGfsLink({ host: fake.host });
+  const refused = link.demander(DEMAND);
+  fake.deliver({ gfs: 0, type: 'erreur', id: fake.calls('demander').at(-1).id, code: 'GFS_REFUSE', message: 'demander : l\'app « calendrier » ne déclare pas l\'action evenement.creer dans actions.accepte.' });
+  await assert.rejects(refused, error => error.code === 'GFS_REFUSE' && /actions\.accepte/.test(error.message));
+});
+
+test('onDemande : l\'app qui reçoit lit { de, action, valeurs } nettoyé et répond { crees, refuses } ; une erreur qu\'elle lève part avec son code', async () => {
+  const fake = gfs();
+  const link = createGfsLink({ host: fake.host });
+  const seen = [];
+  link.onDemande(async request => { seen.push(request); return { crees: [{ index: 0, id: 'ev-1' }, { index: 1, id: 'ev-2', agenda: 'Équipe' }], refuses: [], autre: 'pas gardé' }; });
+  fake.deliver({ gfs: 0, type: 'appel', id: 51, nom: 'demande', args: { de: { app: 'board', inconnu: 1 }, action: 'evenement.creer', valeurs: { ...EVENTS, plus: 1 }, extra: 'x' } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(seen, [], 'des valeurs hors contrat : rien n\'est remis à l\'app');
+  assert.equal(fake.sent.at(-1).message.code, 'GFS_REFUSE');
+  fake.deliver({ gfs: 0, type: 'appel', id: 52, nom: 'demande', args: { de: { app: 'board', inconnu: 1 }, action: 'evenement.creer', valeurs: EVENTS, extra: 'x' } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(seen, [{ de: { app: 'board' }, action: 'evenement.creer', valeurs: EVENTS }]);
+  const reply = fake.sent.at(-1).message;
+  assert.deepEqual([reply.type, reply.id, reply.data], ['reponse', 52, { crees: [{ index: 0, id: 'ev-1' }, { index: 1, id: 'ev-2', agenda: 'Équipe' }], refuses: [] }]);
+  await quietly(async () => {
+    link.onDemande(async () => { throw Object.assign(new Error('Aucun agenda par défaut'), { code: 'GFS_INTROUVABLE' }); });
+    fake.deliver({ gfs: 0, type: 'appel', id: 53, nom: 'demande', args: { de: { app: 'board' }, action: 'evenement.creer', valeurs: EVENTS } });
+    await new Promise(resolve => setTimeout(resolve, 5));
+  });
+  const error = fake.sent.at(-1).message;
+  assert.deepEqual([error.type, error.id, error.code, error.message], ['erreur', 53, 'GFS_INTROUVABLE', 'Aucun agenda par défaut']);
+});
+
+test('onDemande : une demande qui arrive avant l\'abonné attend son abonnement ; sans abonné ensuite, GFS_INCONNU', async () => {
+  const fake = gfs();
+  const link = createGfsLink({ host: fake.host });
+  fake.deliver({ gfs: 0, type: 'appel', id: 61, nom: 'demande', args: { de: { app: 'board' }, action: 'evenement.creer', valeurs: EVENTS } });
+  const seen = [];
+  const off = link.onDemande(async request => { seen.push(request.de.app); return { crees: [], refuses: [] }; });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.deepEqual(seen, ['board'], 'la demande arrivée trop tôt est remise dès l\'abonnement');
+  off();
+  assert.equal(typeof off, 'function');
+});
