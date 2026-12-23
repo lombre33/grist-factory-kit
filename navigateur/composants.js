@@ -33,6 +33,13 @@ I18n.add({
   'c.mergeReason': { fr: 'La fusion demande le droit d\'écrire.', en: 'Merging needs the right to write.' },
   'c.promptTitle': { fr: 'Nom du rapport', en: 'Report name' },
   'c.promptReason': { fr: 'Le nom est déjà pris.', en: 'That name is taken.' },
+  'c.openTables': { fr: 'Tables', en: 'Tables' },
+  'c.openTablesMany': { fr: 'Tables nombreuses', en: 'Many tables' },
+  'c.tablesTitle': { fr: 'Préparer le document ?', en: 'Prepare the document?' },
+  'c.tablesMessage': { fr: 'Board+ garde ses tableaux dans votre document : il y crée ces tables. Vos tables ne changent pas.', en: 'Board+ keeps its boards in your document: it creates these tables there. Your tables do not change.' },
+  'c.tablesCreate': { fr: 'Créer les tables', en: 'Create the tables' },
+  'c.roleBoards': { fr: 'les tableaux blancs', en: 'the whiteboards' },
+  'c.roleImages': { fr: 'les images posées sur les tableaux', en: 'the images placed on the boards' },
 });
 
 Theme.init({ storageKey: 'kit_theme' });
@@ -80,6 +87,19 @@ const prompt = Components.button({ label: t('c.openPrompt'), onClick: () => {
 } });
 prompt.id = 'b-prompt';
 
+// Les tables qu'une app propose de créer : deux avec leur rôle, une sans (le nom seul) ; puis huit, pour voir la liste défiler.
+const FEW = [{ name: 'Board_Boards', role: t('c.roleBoards') }, { name: 'Board_Images', role: t('c.roleImages') }, { name: 'Board_Versions' }];
+const MANY = ['Boards', 'Elements', 'Images', 'Comments', 'Votes', 'Live', 'Answers', 'Versions'].map(name => ({ name: `Board_${name}`, role: name === 'Live' ? '' : t('c.roleBoards') }));
+const openTables = (tables, id, label) => {
+  const el = Components.button({ label, onClick: () => {
+    Dialogs.confirm({ title: t('c.tablesTitle'), message: t('c.tablesMessage'), tables, confirmLabel: t('c.tablesCreate') }).then(value => log.chosen.push(['tables', value]));
+  } });
+  el.id = id;
+  return el;
+};
+const tablesFew = openTables(FEW, 'b-tables', t('c.openTables'));
+const tablesMany = openTables(MANY, 'b-tables-many', t('c.openTablesMany'));
+
 const tabs = Components.tabs({ label: t('c.tabs'), active: 'a', tabs: [
   { id: 'a', label: t('c.tabA') }, { id: 'b', label: t('c.tabB') }, { id: 'c', label: t('c.tabC'), reason: t('c.tabReason') },
 ], onChoose: id => log.clicks.push(`tab:${id}`) });
@@ -94,4 +114,4 @@ empty.id = 'empty';
 const emptyHost = h('div', { id: 'empty-host' }, empty);
 
 const title = Components.sectionTitle(t('c.section'), { id: 'title' });
-document.getElementById('panel').append(title, sizes, band(greyed, live, prompt), tabs.element, emptyHost);
+document.getElementById('panel').append(title, sizes, band(greyed, live, prompt, tablesFew, tablesMany), tabs.element, emptyHost);

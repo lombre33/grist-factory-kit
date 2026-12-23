@@ -51,6 +51,15 @@ I18n.translateDom();
 if (await Dialogs.confirm({ title: I18n.t('monapp.delete', { name }), confirmLabel: I18n.t('monapp.deleteVerb'), danger: true })) { /* … */ }
 ```
 
+**Une fenêtre qui propose de créer des tables** (0.55.0) dit UNE phrase (pourquoi, et ce qui ne change pas : « Vos tables ne changent pas. »), puis la liste, une ligne par table, avec `tables: [{ name, role }]` : le nom en demi-gras, puis « : » et son rôle en gris (six à dix mots, sans phrase) ; sans `role`, le nom seul, rien n'est inventé. À partir de six tables la liste défile, le titre et les boutons restent en place. Les noms et les rôles entrent comme du texte. `css/composants.css` doit être chargée (sans elle, la liste reste une liste à puces ordinaire) ; `Components.tablesList(tables)` donne la même liste hors d'une fenêtre. `danger: true` (une action qui détruit) n'a jamais son bouton en bleu plein (0.55.0) : liseré et texte de danger, le focus sur « Annuler ».
+
+```js
+await Dialogs.confirm({
+  title: I18n.t('monapp.prepareTitle'), message: I18n.t('monapp.prepareWhy'), confirmLabel: I18n.t('monapp.create'),
+  tables: [{ name: 'Board_Boards', role: I18n.t('monapp.roleBoards') }, { name: 'Board_Images', role: I18n.t('monapp.roleImages') }],
+});
+```
+
 ## Le lien avec GFS
 
 Quand Grist Factory Suite (GFS) héberge l'app, il lui donne `gfs=<n>` dans l'adresse de son cadre ; seule, l'app ne parle à personne. `GfsLink` porte tout le dialogue (les contrats de GFS, section 5) :
@@ -431,6 +440,8 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | `css/windows.css` | Le voile, le cadre et ses trois zones, les trois largeurs (400, 480, 960 plafonnés au panneau), les boutons des fenêtres, la saisie. À charger après `tokens.css`. |
 | `css/composants.css` | Les composants communs (0.52.0) : `.gf-btn` (trois tailles : 24 dans une ligne, 26 dans une barre, 30 dans une fenêtre ; une graisse ; un rayon pris à l'ambiance de GFS), `.gf-btn-primary` (le bleu plein, un seul par écran, à l'action), `.gf-btn-quiet`, `.gf-btn-danger`, `.gf-greyed` (bord en pointillé, texte discret à 5,4:1 en clair et 6,3:1 en sombre, aucune transparence), `.gf-empty` (écran vide : icône, titre, phrase, bouton), `.gf-tabs` et `.gf-tab` (le soulignement d'accent), `.gf-section-title` (13 px, demi-gras, casse normale). Des jetons seulement. À charger après `tokens.css`. |
 | `js/composants.js` | `Components.button({ label, icon, size, variant, reason, onClick })`, `Components.grey(élément, raison, { explain, title })`, `Components.emptyState({ icon, title, text, action })`, `Components.tabs({ label, tabs, active, onChoose })` (flèches, Début, Fin ; un onglet grisé explique au lieu de s'ouvrir), `Components.sectionTitle(texte, { level })`. |
+| `js/tables-liste.js` | `tablesList(tables)`, `fillTablesList(liste, tables)` et `tableEntries(tables)` (0.55.0) : la liste à puces des tables qu'une fenêtre propose de créer (nom en demi-gras, rôle en gris, défilement dès six tables), celle de `Dialogs.confirm({ tables })` et de `Components.tablesList`. |
+| `js/adresses.js` | `Adresses.liste`, `Adresses.hotes(besoin?)`, `Adresses.couvre(hote)` (0.55.0) : la liste unique des adresses (hôtes) que la suite peut avoir à joindre, avec leur besoin (`requis` ou `option`) et les apps qui les nomment : Grist, le CDN des bibliothèques, le fond de carte, les vidéos, les agendas d'ailleurs. Aucun texte (GFS écrit les phrases d'après l'`id`). Pour le service informatique d'un client qui filtre les sorties du réseau ; GFS refuse qu'une de ses pages en nomme une de plus. |
 | `js/grey.js` | `Grey.set(élément, raison, { explain })` et `Grey.is(élément)` : le mécanisme du grisé, sans fenêtre (celle de `Components.grey` est `Dialogs.notice`). `aria-disabled`, jamais `disabled` : le focus et l'infobulle restent ; le clic est arrêté et explique. |
 | `js/theme.js` | `Theme.init({ storageKey })`, `Theme.set('system' \| 'light' \| 'dark')`, `Theme.isDark()`, `Theme.choice`, `Theme.onChange(fn)`. Gardé par navigateur, jamais dans le document. |
 | `js/i18n.js` | `I18n.add(textes)`, `I18n.init({ storageKey })`, `I18n.t(clé, variables)`, `I18n.setLanguage`, `I18n.store`, `I18n.translateDom()`, `I18n.onChange`. Pluriels `{n\|singulier\|pluriel}` (0 et 1 au singulier en français). `createI18n` pour une instance à soi. |

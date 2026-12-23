@@ -69,6 +69,11 @@ async function otherDialogs(page, tag, words) {
   check(`[${tag}] suppression : le focus arrive sur « ${words.cancel} », pas sur le bouton destructeur`, (await focused(page)) === words.cancel && (await dialogButtons(page)).join() === [words.cancel, words.delete].join());
   await press(page, 'Enter');
   check(`[${tag}] un Entrée distrait ne supprime rien : false`, (await lastResult(page)).value === false);
+  // Le bouton d'une confirmation destructrice n'est pas bleu (charte) ; la confirmation d'après retrouve son bleu : la classe ne reste pas collée au bouton réutilisé.
+  await open(page, '#open-confirm');
+  check(`[${tag}] la confirmation ordinaire garde son bouton bleu (.pp-modal-primary), après une suppression comme avant`,
+    await page.$eval(`${MODAL} .pp-modal-actions button:not([hidden]):last-of-type`, el => el.classList.contains('pp-modal-primary') && !el.classList.contains('pp-modal-confirm-danger')));
+  await press(page, 'Escape');
 
   await open(page, '#open-choose');
   const buttons = await dialogButtons(page);
@@ -124,8 +129,12 @@ async function colours(page, tag, theme) {
     'le titre': [await paint(page, `${BOX} h2`), box.background],
     'le message': [await paint(page, '#pp-dialog-message'), box.background],
     '« Annuler »': [await paint(page, `${MODAL} .pp-modal-actions button:first-of-type`), box.background],
-    'le bouton principal (blanc sur --accent-solid)': [await paint(page, `${MODAL} .pp-modal-primary`), null],
+    'le bouton de confirmation d\'une suppression (texte --danger-ink sur --surface)': [await paint(page, `${MODAL} .pp-modal-confirm-danger`), box.background],
   };
+  check(`[${tag}] la confirmation d'une suppression n'est jamais en bleu plein : pas de bouton principal, texte --danger-ink, liseré --danger, fond --surface`,
+    (await page.$(`${MODAL} .pp-modal-primary:not([hidden])`)) === null
+    && JSON.stringify(await paint(page, `${MODAL} .pp-modal-confirm-danger`)) === JSON.stringify({ color: cssRgb(tokens['--danger-ink']), background: cssRgb(tokens['--surface']) })
+    && (await page.$eval(`${MODAL} .pp-modal-confirm-danger`, el => getComputedStyle(el).borderTopColor)) === cssRgb(tokens['--danger']));
   for (const [what, [colours, background]] of Object.entries(pairs)) {
     const value = contrastOf(colours.color, background || colours.background);
     check(`[${tag}] contraste de ${what} : ${value.toFixed(2)}:1 (4,5:1 au moins)`, value >= 4.5);

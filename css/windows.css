@@ -40,6 +40,9 @@
 .pp-modal-actions button.pp-modal-primary:hover { background: var(--accent-solid-hover); }
 .pp-modal-actions button.pp-modal-danger { border-color: transparent; background: transparent; color: var(--danger-ink); padding: 0 4px; }
 .pp-modal-actions button.pp-modal-danger:hover { background: var(--danger-soft); }
+/* Le bouton de confirmation d'une action qui détruit (`Dialogs.confirm({ danger: true })`) : jamais en bleu plein ; le même rendu que .gf-btn-danger (css/composants.css), écrit ici pour qu'une app qui n'a que cette feuille l'ait aussi. */
+.pp-modal-actions button.pp-modal-confirm-danger { color: var(--danger-ink); border-color: var(--danger); }
+.pp-modal-actions button.pp-modal-confirm-danger:hover { background: var(--danger-soft); }
 .pp-modal-actions button:disabled { opacity: .45; cursor: default; }
 .pp-modal-actions button:disabled:not(.pp-modal-primary):hover { background: var(--surface); }
 .pp-modal-actions button[hidden] { display: none; }

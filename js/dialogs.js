@@ -1,7 +1,10 @@
 // Saisies et confirmations du widget : des fenêtres à la place de window.prompt, window.confirm et window.alert, sur la base commune (js/modal-base.js : titre et boutons fixes, Tab et
 // Échap tenus, thème).
 //  Dialogs.prompt({ title, label?, message?, value?, placeholder?, confirmLabel?, cancelLabel? }) -> Promise<string | null> (null : annulé ; '' : champ laissé vide)
-//  Dialogs.confirm({ title, message, confirmLabel?, cancelLabel?, danger? }) -> Promise<boolean>
+//  Dialogs.confirm({ title, message, tables?, confirmLabel?, cancelLabel?, danger? }) -> Promise<boolean>
+//    tables : [{ name, role? }] : les tables que la fenêtre propose de créer, en liste à puces sous le message, une ligne par table (son nom, puis « : » et son rôle en gris ; sans rôle,
+//    le nom seul) ; la liste défile à partir de six tables (js/tables-liste.js). `message` reste UNE phrase : pourquoi, et ce qui ne change pas (« Vos tables ne changent pas. »).
+//    danger : une action qui détruit : le bouton de confirmation n'est jamais en bleu plein (liseré et texte de danger, `.pp-modal-confirm-danger`) et le focus arrive sur « Annuler ».
 //  Dialogs.choose({ title, message, choices, cancelLabel? }) -> Promise<string | null> (`value` du choix cliqué ; null : annulé, Échap compris)
 //    choices : [{ value, label, primary? }] dans l'ordre d'affichage, à droite de « Annuler » (qui reste le premier bouton) ; le focus arrive sur le choix `primary`, à défaut sur
 //    « Annuler » (aussi quand le choix `primary` est grisé).
@@ -18,6 +21,7 @@ import { h } from './dom.js';
 import { I18n } from './i18n.js';
 import { ModalBase } from './modal-base.js';
 import { Grey } from './grey.js';
+import { fillTablesList } from './tables-liste.js';
 import { once } from './once.js';
 
 once('dialogs', import.meta.url);
@@ -33,13 +37,14 @@ function ensure() {
     onEscape: () => { if (current) current.finish(current.cancelValue); },
   });
   const message = h('p', { class: 'pp-dialog-message', id: 'pp-dialog-message' });
+  const tables = h('ul', { class: 'gf-tables', id: 'pp-dialog-tables', role: 'list', hidden: true });
   const label = h('label', { class: 'pp-dialog-label', id: 'pp-dialog-input-label', for: 'pp-dialog-input' });
   const input = h('input', { class: 'pp-dialog-input', id: 'pp-dialog-input', type: 'text', autocomplete: 'off' });
   input.spellcheck = false;
   const reason = h('p', { class: 'pp-dialog-reason', id: 'pp-dialog-reason', role: 'status', hidden: true });
-  win.body.append(message, label, input, reason);
+  win.body.append(message, tables, label, input, reason);
   const { cancel, ok } = win.addButtons();
-  refs = { message, label, input, reason, cancel, ok, choices: [] };
+  refs = { message, tables, label, input, reason, cancel, ok, choices: [] };
 }
 
 // Les boutons d'une demande `choose` n'existent que le temps de la fenêtre : retirés à la fermeture, « Valider » reprend sa place pour la demande suivante.
@@ -60,6 +65,7 @@ function fill(opts, isPrompt, hasChoices) {
   win.title.textContent = opts.title || '';
   message.textContent = opts.message || '';
   message.hidden = !opts.message;
+  fillTablesList(refs.tables, opts.tables, { labelledBy: 'pp-dialog-title' });
   label.textContent = opts.label || '';
   label.hidden = !isPrompt || !opts.label;
   input.hidden = !isPrompt;
@@ -71,6 +77,9 @@ function fill(opts, isPrompt, hasChoices) {
   else win.box.removeAttribute('aria-describedby');
   cancel.textContent = opts.cancelLabel || I18n.t('kit.cancel');
   ok.textContent = opts.confirmLabel || I18n.t('kit.confirm');
+  // Une confirmation destructrice (`danger`) n'a jamais son bouton en bleu plein (charte, règle 18) : liseré et texte de danger, comme `.gf-btn-danger`. Le bleu revient à la demande suivante.
+  ok.classList.toggle('pp-modal-primary', !opts.danger);
+  ok.classList.toggle('pp-modal-confirm-danger', !!opts.danger);
   ok.hidden = hasChoices;
   refs.reason.hidden = true;
   refs.reason.textContent = '';

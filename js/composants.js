@@ -1,4 +1,4 @@
-// Les composants communs des apps Grist Factory : le bouton, le grisé, l'écran vide, les onglets et le titre de section (css/composants.css). Une app les prend au lieu d'écrire les
+// Les composants communs des apps Grist Factory : le bouton, le grisé, l'écran vide, les onglets, le titre de section et la liste des tables à créer (css/composants.css). Une app les prend au lieu d'écrire les
 // siens : un seul jeu de boutons, un seul rendu du grisé, d'un écran vide, d'un onglet, d'un titre, dans GFS et dans toutes les apps. Aucun texte ici sauf le titre par défaut de
 // l'explication d'un grisé (I18n, clé `kit.greyed`) ; les libellés viennent de l'appelant. Rien n'est écrit en ligne : des classes et des attributs, la politique de sécurité du contenu
 // d'une app hébergée reste respectée.
@@ -14,10 +14,13 @@
 //       tabs : [{ id, label, reason? }] (`reason` : l'onglet est grisé) ; les flèches, Début et Fin changent d'onglet, Tab y entre une seule fois (tabindex itinérant) ; `label` nomme la
 //       rangée pour un lecteur d'écran ; `onChoose(id)` n'est appelé que pour un onglet qui change. Les panneaux restent à l'app (aria-controls : `panel` de l'onglet).
 //   Components.sectionTitle(text, { level?, id? }) -> <h3>              13 px, demi-gras, casse normale ; `level` : 2 à 6, 3 par défaut
+//   Components.tablesList(tables, { labelledBy? }) -> <ul>              les tables qu'une fenêtre propose de créer : une ligne par table, son nom puis « : » et son rôle en gris ;
+//       `tables` : [{ name, role? }] ; elle défile à partir de six lignes (js/tables-liste.js ; `Dialogs.confirm({ tables })` la pose déjà)
 import { h } from './dom.js';
 import { I18n } from './i18n.js';
 import { Dialogs } from './dialogs.js';
 import { Grey } from './grey.js';
+import { tablesList } from './tables-liste.js';
 import { once } from './once.js';
 
 once('composants', import.meta.url);
@@ -90,4 +93,4 @@ function tabs(opts = {}) {
   return { element, choose, active: () => selected };
 }
 
-export const Components = { button, grey, emptyState, tabs, sectionTitle };
+export const Components = { button, grey, emptyState, tabs, sectionTitle, tablesList };

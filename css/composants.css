@@ -10,7 +10,8 @@
    GRISÉ     .gf-greyed         bord en pointillé, texte discret, aucune transparence ; jamais caché ; la raison en infobulle et au clic (Composants.griser). `aria-disabled`, pas `disabled`.
    VIDE      .gf-empty          une icône, un titre, une phrase, un bouton.
    ONGLET    .gf-tabs, .gf-tab  une seule forme : le soulignement d'accent sous l'onglet choisi.
-   TITRE     .gf-section-title 13 px, demi-gras, casse normale (ni capitales, ni 11 px). */
+   TITRE     .gf-section-title 13 px, demi-gras, casse normale (ni capitales, ni 11 px).
+   TABLES    .gf-tables         la liste à puces des tables qu'une fenêtre propose de créer : une ligne par table, le nom en demi-gras, « : » et le rôle en gris ; elle défile dès six lignes. */
 
 .gf-btn {
   --gf-btn-h: 26px;
@@ -57,3 +58,15 @@
 .gf-tab.gf-greyed, .gf-tab.gf-greyed:hover { color: var(--text-muted); background: transparent; border-bottom: 2px dashed var(--text-muted); }
 
 .gf-section-title { margin: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 600; line-height: 1.3; letter-spacing: 0; text-transform: none; color: var(--text); }
+
+/* Les tables qu'une fenêtre propose de créer : une ligne par table (son nom en demi-gras, puis « : » et son rôle en gris). Six lignes se voient d'un coup ; au-delà la liste défile
+   dans la fenêtre (le titre et les boutons restent en place) et prend le clavier. Un nom d'app est un identifiant sans espace : il se coupe où il le faut plutôt que de déborder. */
+.gf-tables { box-sizing: border-box; margin: 8px 0 0; padding: 0 4px 0 18px; list-style: disc outside; font-family: var(--font-ui); font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.gf-tables[hidden] { display: none; }
+.gf-tables-item { margin: 0; overflow-wrap: anywhere; }
+.gf-tables-item + .gf-tables-item { margin-top: 4px; }
+.gf-tables-name { font-weight: 600; color: var(--text); }
+.gf-tables-role { color: var(--text-muted); }
+.gf-tables-scroll { max-height: calc(6 * 1.4em + 5 * 4px + 12px); padding-top: 6px; padding-bottom: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border-top: var(--bw, 1px) solid var(--border); border-bottom: var(--bw, 1px) solid var(--border); }
+.gf-tables-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
