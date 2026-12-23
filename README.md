@@ -29,6 +29,10 @@ Dans la page, les deux feuilles avant celle de l'app :
 <link rel="stylesheet" href="kit/css/windows.css">
 ```
 
+Les boutons, le grisé, l'écran vide, les onglets et les titres de section sont communs à toutes les apps (0.52.0) : une app prend `css/composants.css` (après `tokens.css`) et `js/composants.js`
+au lieu d'écrire les siens. Un seul bleu plein par écran, à l'action ; « Annuler » et « Fermer » restent neutres, à droite ; ce qui ne peut pas servir tout de suite est grisé (`Components.grey`),
+jamais caché, avec sa raison en infobulle et au clic.
+
 Dans le module d'entrée, le thème et la langue d'abord (sinon la page s'affiche en clair, en français, puis bascule) :
 
 ```js
@@ -421,10 +425,13 @@ Ce que l'outil ne fait pas encore : les fichiers assemblés des extensions (ils 
 | --- | --- |
 | `css/tokens.css` | Les jetons de la charte (section 1) : `--bg`, `--surface`, `--text`, `--accent`… en clair et en sombre, `--font-ui` (police du système), `--pp-scrim`, les couches `--z-*`. Le sombre suit le choix de la personne (`data-theme`), puis le thème de Grist (`data-grist-appearance`), puis le système. |
 | `css/windows.css` | Le voile, le cadre et ses trois zones, les trois largeurs (400, 480, 960 plafonnés au panneau), les boutons des fenêtres, la saisie. À charger après `tokens.css`. |
+| `css/composants.css` | Les composants communs (0.52.0) : `.gf-btn` (trois tailles : 24 dans une ligne, 26 dans une barre, 30 dans une fenêtre ; une graisse ; un rayon pris à l'ambiance de GFS), `.gf-btn-primary` (le bleu plein, un seul par écran, à l'action), `.gf-btn-quiet`, `.gf-btn-danger`, `.gf-greyed` (bord en pointillé, texte discret à 5,4:1 en clair et 6,3:1 en sombre, aucune transparence), `.gf-empty` (écran vide : icône, titre, phrase, bouton), `.gf-tabs` et `.gf-tab` (le soulignement d'accent), `.gf-section-title` (13 px, demi-gras, casse normale). Des jetons seulement. À charger après `tokens.css`. |
+| `js/composants.js` | `Components.button({ label, icon, size, variant, reason, onClick })`, `Components.grey(élément, raison, { explain, title })`, `Components.emptyState({ icon, title, text, action })`, `Components.tabs({ label, tabs, active, onChoose })` (flèches, Début, Fin ; un onglet grisé explique au lieu de s'ouvrir), `Components.sectionTitle(texte, { level })`. |
+| `js/grey.js` | `Grey.set(élément, raison, { explain })` et `Grey.is(élément)` : le mécanisme du grisé, sans fenêtre (celle de `Components.grey` est `Dialogs.notice`). `aria-disabled`, jamais `disabled` : le focus et l'infobulle restent ; le clic est arrêté et explique. |
 | `js/theme.js` | `Theme.init({ storageKey })`, `Theme.set('system' \| 'light' \| 'dark')`, `Theme.isDark()`, `Theme.choice`, `Theme.onChange(fn)`. Gardé par navigateur, jamais dans le document. |
 | `js/i18n.js` | `I18n.add(textes)`, `I18n.init({ storageKey })`, `I18n.t(clé, variables)`, `I18n.setLanguage`, `I18n.store`, `I18n.translateDom()`, `I18n.onChange`. Pluriels `{n\|singulier\|pluriel}` (0 et 1 au singulier en français). `createI18n` pour une instance à soi. |
 | `js/modal-base.js` | `ModalBase.create({ id, titleId, size, onEscape, restoreFocus, boxClass, actionsClass })` : titre, contenu, boutons ; Tab et Échap tenus pour la fenêtre du dessus ; focus rendu à la fermeture. |
-| `js/dialogs.js` | `Dialogs.prompt`, `confirm`, `choose`, `notice` : des fenêtres à la place de `prompt()`, `confirm()` et `alert()`. À appeler avec `await`. |
+| `js/dialogs.js` | `Dialogs.prompt`, `confirm`, `choose`, `notice` : des fenêtres à la place de `prompt()`, `confirm()` et `alert()`. À appeler avec `await`. Un bouton qui ne peut pas servir reste grisé, jamais caché (0.52.0) : `reason` sur un choix de `choose`, `confirmReason` sur `prompt` et `confirm` ; un clic écrit la raison sous le message. |
 | `js/layers.js` | `Layers.raise(élément, fenêtre?)` : le dernier menu ouvert est au-dessus ; avec `fenêtre`, un popup passe devant celle qui l'ouvre. |
 | `js/dom.js` | `h(balise, propriétés, …enfants)` : du DOM sans jamais interpréter du texte comme du HTML (les noms viennent du document). |
 | `css/color-picker.css` | Le menu et la fenêtre de couleur : pastilles, rangées gardées, carré, teinte, aperçu, champs. À charger après `tokens.css` ; le panneau qui porte le menu est à l'app. |

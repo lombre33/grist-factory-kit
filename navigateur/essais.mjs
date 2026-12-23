@@ -15,6 +15,7 @@ import { grille } from './scenarios-calendrier-grille.mjs';
 import { vues } from './scenarios-calendrier-vues.mjs';
 import { gantt } from './scenarios-calendrier-gantt.mjs';
 import { namesUpdate } from './scenarios-noms.mjs';
+import { composants } from './scenarios-composants.mjs';
 
 const shots = process.env.KIT_CAPTURES || join(ROOT, 'navigateur', 'captures');
 await mkdir(shots, { recursive: true });
@@ -50,6 +51,7 @@ for (const system of ['light', 'dark']) {
     await run(`fenêtre de couleur (${system}, ${locale})`, () => colorDialog(env, system, locale));
     await run(`calendrier : rendu (${system}, ${locale})`, () => rendu(env, system, locale));
     await run(`mise à jour des noms (${system}, ${locale})`, () => namesUpdate(env, system, locale));
+    await run(`composants communs (${system}, ${locale})`, () => composants(env, system, locale));
   }
   await run(`fenêtre libre (${system})`, () => ownWindow(env, system));
   await run(`couches (${system})`, () => layers(env, system));

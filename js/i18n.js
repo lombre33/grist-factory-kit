@@ -23,6 +23,7 @@ export const KIT_STRINGS = Object.freeze({
   'kit.cancel': { fr: 'Annuler', en: 'Cancel' },
   'kit.confirm': { fr: 'Valider', en: 'Confirm' },
   'kit.close': { fr: 'Fermer', en: 'Close' },
+  'kit.greyed': { fr: 'Pas disponible pour le moment', en: 'Not available right now' },
   ...COLOR_STRINGS,
 });
 

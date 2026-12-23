@@ -53,3 +53,10 @@
 .pp-dialog-label[hidden] { display: none; }
 .pp-dialog-input { display: block; width: 100%; height: 30px; box-sizing: border-box; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-family: var(--font-ui); font-size: 13px; padding: 0 8px; background: var(--surface); color: var(--text); }
 .pp-dialog-input[hidden] { display: none; }
+/* Un bouton de fenêtre grisé (Dialogs : `reason`, `confirmReason`) : le même rendu que .gf-greyed (css/composants.css), écrit ici pour qu'une app qui n'a que cette feuille l'ait aussi.
+   `aria-disabled`, pas `disabled` : le bouton garde le focus et son infobulle, et le clic écrit la raison sous le message. Après `.pp-modal-primary:hover`, pour le défaire. */
+.pp-modal-actions button[aria-disabled="true"], .pp-modal-actions button[aria-disabled="true"]:hover, .pp-modal-actions button.pp-modal-primary[aria-disabled="true"]:hover {
+  color: var(--text-muted); background: transparent; border-style: dashed; border-color: var(--text-muted); opacity: 1; cursor: help;
+}
+.pp-dialog-reason { margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.pp-dialog-reason[hidden] { display: none; }

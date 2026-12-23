@@ -1,0 +1,6 @@
+/* La page d'essai des composants : l'agencement d'une app (ses marges, ses rangées), le reste vient du kit. */
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 var(--font-ui); }
+main { box-sizing: border-box; min-height: 100vh; padding: 12px; background: var(--surface); }
+.band { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; }
+.band + .band { margin-top: 6px; }
+#empty-host { margin-top: 4px; border: 1px solid var(--border); border-radius: var(--radius-sm); }

@@ -2,6 +2,26 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.52.0 : les composants communs (bouton, grisé, écran vide, onglets, titre de section) et les boutons grisés des fenêtres (demande de Grist-BI, décision du porteur de GFS, 23/12/2026)
+
+Grist-BI a mesuré son interface (audit du 22/12) : 26 sortes de boutons, 134 écrans sur 159 avec au moins deux bleus pleins, cinq rendus du grisé (contraste de 1,51:1 pour des flèches), sept tailles de titre. Elle a demandé un composant commun plutôt que d'en recoder un. Le porteur de GFS : « oui, tu peux mettre le kit à jour pour que les apps prennent les bonnes pratiques dès le départ et se mettent ensuite à jour ». GFS et toutes les apps prennent donc les mêmes.
+
+### Les composants (`css/composants.css`, `js/composants.js`, `js/grey.js`)
+
+- **Bouton** : `.gf-btn`, trois tailles (24 px dans une ligne ou une tuile, 26 px dans une barre, 30 px dans une fenêtre), une graisse (600), un rayon (`--radius-btn` de l'ambiance de GFS, 7 px quand l'app tourne seule). `.gf-btn-primary` est le bleu plein : **un seul par écran, à l'action** ; « Annuler » et « Fermer » restent neutres, à droite ; `.gf-btn-danger` (jamais en bleu plein) et `.gf-btn-quiet`. `Components.button({ label, icon, size, variant, reason, onClick })`.
+- **Grisé** : `.gf-greyed`, un seul rendu : bord en pointillé, texte discret, aucune transparence (5,4:1 en clair, 6,3:1 en sombre ; la version d'avant faisait 1,5:1 à 2:1). Jamais caché : la raison en infobulle et au clic. `Components.grey(élément, raison, { explain, title })` ; `aria-disabled`, jamais `disabled` (le focus et l'infobulle restent). Le clic est arrêté avant le code de l'app et explique (par défaut une fenêtre d'information).
+- **Écran vide** : `.gf-empty` et `Components.emptyState({ icon, title, text, action })` : une icône, un titre, une phrase, un bouton.
+- **Onglets** : `.gf-tabs` et `Components.tabs({ label, tabs, active, onChoose })` : une seule forme (le soulignement d'accent), les flèches, Début et Fin, un onglet grisé explique au lieu de s'ouvrir.
+- **Titre de section** : `.gf-section-title` et `Components.sectionTitle(texte, { level })` : 13 px, demi-gras, casse normale.
+
+### Les fenêtres du kit
+
+- **`Dialogs.choose`** : un choix peut porter `reason` ; **`Dialogs.prompt` et `Dialogs.confirm`** : `confirmReason`. Le bouton garde son libellé, il est grisé (pointillé, `aria-disabled`, raison en infobulle) ; un clic ne ferme rien, il écrit la raison sous le message. Quand le choix principal est grisé, le focus arrive sur « Annuler ». `css/windows.css` porte le même rendu : une app qui n'a que cette feuille l'a aussi. Rien ne change pour une app qui n'emploie pas ces options.
+
+### Version et essais
+
+- **`KIT_VERSION`** dit `0.52.0`. Sous Node : `test/composants.test.mjs` (que des jetons, trois tailles, une graisse, le grisé sans transparence, les contrastes en clair et en sombre, ce que fait `Grey` au clic). Dans le navigateur (700 × 400, vraie souris et vrai clavier, clair et sombre, français et anglais) : `navigateur/scenarios-composants.mjs`, 154 vérifications.
+
 ## 0.51.0 : trois correctifs de Calendar+ (`origins`, le nom dans `identity`, le Gantt) et le moteur de partage 5.8.0, repris de Sync+ (décision du porteur de GFS, 22/12/2026)
 
 Le porteur de GFS, sur sa carte « Par quoi commencer côté GFS pour rattraper les apps ? » : « Tout, d'affilée ». Ce que Calendar+ avait écrit pour le kit (`docs/demandes-gfs/0009` à `0011` de son dépôt, posés avec `git am --3way` sur la 0.50.0) et ce que Sync+ a livré depuis la 5.1.0 entrent ensemble. Tout est additif pour une app qui ne s'en sert pas.
