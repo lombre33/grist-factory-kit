@@ -1,11 +1,11 @@
-> **Copie** du moteur de Sync+ (commit `fbfa9de`, moteur 5.8.0), reprise par `outils/reprendre-synchro.mjs` : ne pas la modifier ici sans le dire à Sync+ (consignes/sync/ dans GFS). Les textes de l'hôte sont dans `textes.js`.
+> **Copie** du moteur de Sync+ (commit `c6f24ca`, moteur 5.11.1), reprise par `outils/reprendre-synchro.mjs` : ne pas la modifier ici sans le dire à Sync+ (consignes/sync/ dans GFS). Les textes de l'hôte sont dans `textes.js`.
 
 # Le moteur de syncPlus (`js/engine/`)
 
 Ce dossier crée, lit, écrit et décide ; il ne dessine rien. Les écrans (`js/source/`, `js/target/`, `js/ui.js`…)
 appellent le moteur, jamais l'inverse. Modules ES, sans bibliothèque ni étape de build.
 
-**Version du moteur : `ENGINE_VERSION` dans `version.js`** (l'historique des versions y est aussi). Elle ne suit pas la version de syncPlus : elle
+**Version du moteur : `ENGINE_VERSION` dans `version.js`** (ce que chaque version a changé : `VERSIONS.md`, à côté). Elle ne suit pas la version de syncPlus : elle
 change quand le moteur change ce qu'il attend du port, ce qu'il écrit dans les documents ou le sens d'un champ des
 codes (`CODE_FORMAT`). Majeure : un port, un nom de table ou un format qui ne se lisent plus comme avant.
 
@@ -298,7 +298,7 @@ Antoine, après la carte « Combien de temps garder les valeurs d'une ligne supp
 - **`cleanJournal(journal)`** (`target/clean.js`, sous le verrou `gristsync-consolidation`) rend `{ before, values }` (ou `null` si ce n'est pas une réception) :
   vide `Sync_Avant` des versions d'ajout, de modification et de suppression (l'avant des modifications, le numéro des lignes supprimées), vide
   `Synchro_Donnees` de la dernière version d'une clé supprimée ou partie (`cleanPlan` de `logic/clean.js`), **rescelle** ces lignes avec la clé de
-  signature de l'export (`sealing` de `target/loop.js`, sans quoi le passage suivant les prendrait pour forgées), et note `histo` (secondes) dans la note du
+  signature de l'export (`sealing` de `target/unpack.js`, sans quoi le passage suivant les prendrait pour forgées), et note `histo` (secondes) dans la note du
   journal : `tableResult` ne montre dans l'historique que ce qui est arrivé après `max(dernière visite, histo)`. La clé, l'heure, la case Supprime et l'état
   d'une version restent : elles décident encore de ce qui est recopié (une version en retard ne ressuscite pas une ligne). **Rien n'est vidé** en Échange
   (les valeurs d'une ligne cochée Supprime servent à comparer) ni pour un changement `refus` (l'avant sert à le corriger).
@@ -380,9 +380,15 @@ deux pages pouvaient déplier le même envoi (versions en double, deux fois plus
   (`idsBeyond`, cent numéros : rien ne revient tant que le journal n'a pas grandi, donc rien n'est téléchargé au repos ; c'est ce qu'un autre poste
   a déjà recopié). Trois coups d'œil sans réponse de suite : la page reprend dix minutes le rythme d'avant (`LOOK_OFF_MS`). Sans `pickRows` dans le
   port : le rythme d'avant, toujours.
-- **Avec la comparaison de Grist** (`docChanges`, propriétaires) : les propres écritures de la page ne valent plus un passage de plus
-  (`applyCount`, `watch.own`), et un journal changé (un envoi arrivé, ou le travail d'un autre poste) se vérifie par un coup d'œil avant
-  toute lecture ; une destination retouchée à la main est relue tout de suite, comme avant.
+- **Avec la comparaison de Grist** (`docChanges`, propriétaires) : les propres écritures de la page ne valent plus un passage de plus, et un
+  journal changé (un envoi arrivé, ou le travail d'un autre poste) se vérifie par un coup d'œil avant toute lecture ; une destination retouchée à
+  la main est relue tout de suite, comme avant. Depuis la 5.11.0, un passage qui a écrit **prend son repère après ses écritures**
+  (`markOwnWrites` : une comparaison de plus, quelques millisecondes) : ce que Grist dit changé ensuite ne vient jamais de la page. Avant, Grist
+  disait « la table a changé » sans que la page sache si c'était elle, et une retouche faite à la main dans les dix secondes qui suivaient une de ses
+  écritures n'était relue qu'au passage de routine (cinq minutes). Ce qui change pendant le passage lui-même : un journal est regardé au coup d'œil
+  suivant (`watch.owed`), une destination que le passage n'a pas écrite est relue ; une retouche faite dans une table **pendant** que le passage y
+  écrit (entre sa relecture et son repère, quelques dizaines de millisecondes) attend encore le passage de routine. Sans réponse à cette
+  comparaison : le comportement d'avant (`watch.own`).
 - **Un journal n'est lu en entier qu'une fois par passage** : après le dépliage, seules les lignes nouvelles sont relues (par leur numéro, 200 au
   plus, `PICK_MAX` ; au-delà, relecture entière) ; les marques que le passage écrit sont reportées sur sa copie (`markedRows`).
 - **Un seul poste déplie un envoi** (`claimActions` de `logic/journal.js`) : le lot d'écritures du dépliage commence par basculer `Sync_Applique` de
@@ -428,12 +434,131 @@ minutes ; le coup d'œil sur un envoi qui attend rend cette ligne entière (250 
 Essais : `tests/unit/engine-looks.test.mjs` (page qui ne peut pas comparer), `engine-looks-compare.test.mjs` (page qui compare), et le scénario
 `plusieursPersonnes` de `tests/e2e/charge.mjs` (un propriétaire et N invités sur une même CIBLE, octets lus et actions de l'historique).
 
+## Notes écrites par deux postes (5.9.0)
+
+Le moteur garde ce qu'il sait dans deux notes : celle de la SOURCE (options de `Synchro_Export` : exports, invitations, pauses, historique) et celle
+de chaque journal (options de `Synchro_Ids` : destinations, options de la réception, ce qui manque). Une note se lit, se change et s'écrit **en
+entier**. Deux postes qui l'écrivent au même instant : la seconde écriture, partie d'une note lue avant la première, l'efface (un choix d'« Options »,
+une table rangée ou refusée, une pause, une invitation). Grist n'a pas d'écriture « seulement si rien n'a changé » pour une note : la garde des tables
+de données (`unchangedGuard`) y est refusée (vérifié en 1.7.23 : « Can only combine AddOrUpdateRecord and BulkAddOrUpdateRecord with simple data
+changes »), et une ligne témoin ne peut vivre ni dans un journal (le ménage l'efface) ni dans `Synchro` (le webhook l'enverrait).
+
+- **Marque** (`logic/note-guard.js`) : une écriture qui compte laisse une marque (huit caractères hexadécimaux tirés au hasard) en tête de la clé
+  `ecrit` de la note (`WRITES_KEY`, les huit dernières marques). Une écriture faite par-dessus une note lue **après** la marque la reprend avec le
+  reste (chaque changement garde les clés qu'il ne connaît pas, y compris dans une version d'avant) : une marque absente dit donc une note lue
+  **avant** elle.
+- **Relecture** (`note-keeper.js`, `updateNote(place, change, { sure })`) : la page relit la note 1,5 s puis 10 s après son écriture (`CHECKS_MS`).
+  Sa marque n'y est plus : le changement est refait sur la note du moment, et se vérifie à son tour (trois fois au plus, `TRIES`). Plusieurs
+  changements de la page effacés ensemble sont refaits dans leur ordre, en une écriture : le dernier choix de la personne reste le dernier.
+  `change` reçoit la note et rend la nouvelle ; il doit pouvoir être **rejoué plus tard sur une autre note** : il dit ce qu'il veut y voir
+  (`n => ({ ...n, archive: true })`), jamais ce qu'elle doit valoir en entier.
+- **Deux sortes d'écritures** : `updateSourceNote(change)` et `updateJournalNote(journal, change)` marquent et vérifient (un choix de la personne,
+  une invitation, une pause, une table rangée, un avis levé) ; avec `{ light: true }`, l'écriture se fait comme avant, sans marque ni relecture : c'est
+  ce que le passage suivant recalcule de toute façon (ce qui manque, le bilan, le sceau, les fiches des tables, le suivi des fichiers envoyés, une
+  observation du nombre de lignes), et le rejouer plus tard remettrait une valeur périmée. Un nouvel appel du moteur choisit : « la personne
+  l'a-t-elle décidé ? » marque ; « un passage le recalcule ? » `light`.
+- Entre les onglets d'un même navigateur, un verrou par note (`gristsync-source-note`, `gristsync-journal-note`) ; entre deux postes, rien ne retient
+  l'autre : le changement est **remis après coup**.
+
+**Limites, dites** : pendant 1,5 à 10 s, la note peut ne pas porter le choix de la personne (son écran l'a déjà pris) ; le changement n'est pas remis
+si la page se ferme avant la relecture, ni si l'écriture de l'autre poste arrive après la dernière relecture (elle serait partie d'une note lue plus
+de dix secondes avant) ; deux postes qui changent la **même** clé : le dernier qui se vérifie l'emporte. Pour un hôte : rien à faire ; `portNow()`
+arrête une relecture quand le port a changé (autre document). Pour un essai : `setNoteChecks([])` (aucune relecture) ou d'autres délais, et
+`await noteChecks()` pour attendre la fin des relectures en cours. Essais : `tests/unit/note-guard.test.mjs`, `engine-note-keeper.test.mjs` (deux
+postes sur un Grist en mémoire), et le cas `noteEcrasee` de `tests/e2e/silencieux.mjs` (vrai Grist : une option cochée, effacée 100 ms plus tard par
+l'écriture d'un autre poste, revient en moins de 4 s et l'écriture de l'autre poste est gardée).
+
+## Savoir sans ouvrir la page si les tables sont à jour (5.10.0)
+
+La recopie ne se fait que page ouverte ; rien ne disait, hors du widget, si des envois attendaient. Deux ajouts, tous deux sans effet tant que
+l'hôte ne les demande pas (la table) ou que le port ne sait pas lire quelques lignes (`pickRows`).
+
+- **Table d'état des réceptions** (`logic/status-table.js`, `target/status-table.js`). `createStatusTable()` crée `<préfixe>Synchro_Etat` et sa page
+  (celle que Grist donne à toute table neuve, renommée `status.page`), une ligne par réception alimentée par un webhook (pas un lien public, que
+  seule une page ouverte lit). **Grist la calcule seul**, à chaque arrivée dans le journal, page du widget fermée ou non :
+  `En_attente` = `len(<journal>.lookupRecords(Sync_Applique=False))`, `Etat` (les textes `status.ok`, `status.waiting`, `status.lost`),
+  `Dernier_envoi` et `Derniere_recopie` (dates lues dans `Suivi`, une formule de déclenchement sur les deux comptes : le nombre de lignes reçues
+  monte, c'est une arrivée ; le nombre de lignes en attente baisse, c'est une recopie). Colonnes techniques retirées de la page : `Journal`,
+  `Bruts`, `Suivi`. Les formules nomment les journaux en clair, chacun dans une fonction (un journal supprimé à la main ne met en erreur que sa
+  ligne) : `syncStatusTable(schema)` remet lignes et formules d'accord quand les réceptions changent ; l'appeler à l'affichage complet de l'écran
+  (syncPlus : `keepStatusTable`, onglet Recevoir), pas à chaque redessin. `statusKind(schema)` : `'none'`, `'own'`, `'foreign'` (une table de ce
+  nom faite à la main : jamais reprise, jamais effacée, `createStatusTable` lève `statusTableForeign`). `removeStatusTable()` l'efface avec sa page.
+  **Jamais d'office** : c'est une table de plus, lisible par toute personne qui lit le document (nom de la réception, tables, nombres, dates ;
+  aucune donnée reçue). Créer, réécrire une formule ou retirer demande le droit de structure : sans lui, le refus de Grist, et la ligne d'une
+  réception que la formule ne nomme pas encore dit « Journal introuvable » jusqu'au passage d'une personne qui l'a.
+- **Faits vérifiés dans Grist 1.7.23** : une arrivée par la clé d'un formulaire recalcule ces formules sans être refusée (Grist les calcule, la
+  clé ne les écrit pas) ; `AddTable` accepte `label` et `widgetOptions` des colonnes mais pas `recalcDeps` (posé ensuite, `settleActions`) ; les
+  dates ne bougent ni au rechargement du document ni pour une écriture ailleurs ; le dépliage (qui retire la ligne reçue et ajoute ses versions)
+  ne redate pas l'arrivée. L'heure vient de `time.time()` : une formule qui appelle `NOW()` serait recalculée toutes les heures. Coût mesuré
+  (`tests/e2e/tools/probe-status-cost.mjs`, journal de 5 000 lignes) : arrivée 11 ms sans la table, 12 ms avec ; recopie 9 ms, puis 11 ms.
+- **Page en arrière-plan** (`dueHidden`, `HIDDEN_MS` = 60 s, `target/due.js`) : avant, une page cachée (autre onglet du navigateur au premier
+  plan) ne recopiait rien. Elle reste maintenant **en secours** : une fois par minute, le coup d'œil sur la plus récente ligne ouverte de chaque
+  journal (une ligne), toujours patient (`patientFor`) : elle ne passe que si une ligne reçue attend depuis une minute (`TAKEOVER_MS`), quinze
+  secondes pour une version dépliée (`WAIT_MS`), sans qu'une page visible s'en soit chargée. Ni passage de routine, ni lien public, ni écran refait
+  (personne ne la regarde) ; une recopie en échec est retentée à son rythme. Le navigateur peut ralentir ou endormir un onglet caché : c'est un
+  secours, pas une promesse, et un widget dont la **page Grist** n'est pas affichée n'existe pas (Grist détruit son cadre).
+- **Pour un hôte** : montrer en tête de carte si la réception est à jour (syncPlus : `recv.fresh`, d'après l'état de la carte et
+  `journalStats().last`) ; fournir les textes `status.*` avant d'appeler `createStatusTable` (ils sont écrits dans le document, dans la langue de
+  la personne) ; rien d'autre à faire.
+
+Essais : `tests/unit/status-table.test.mjs`, deux essais « onglet en arrière-plan » de `engine-looks.test.mjs` (contre-épreuve faite), et
+`ONLY_STATUS=1` du parcours e2e (vrai Grist : la table dit « En attente de recopie » page du widget fermée, puis « À jour » et la date de la recopie ;
+une page dite cachée recopie en 70 s ; table retirée avec sa page).
+
+## Colonne renommée, rattachement par plusieurs colonnes, durée de conservation (5.11.0)
+
+**Colonne renommée ou supprimée dans la SOURCE.** Les formules de `Synchro` lisent les colonnes par leur nom. Trois temps :
+
+1. **Gel, sans le widget** (formules). Une table dont une colonne envoyée, ou lue par son filtre, n'existe plus n'envoie plus rien : lot
+   `{"lignes": [], "total": 0, "absentes": [...]}` (`frozenLot`), suivi des clés `gel:<colonnes>` (aucune liste ne part), instantané public tel
+   qu'il était. La marque du lot (`Sync_Etat`) garde en négatif l'heure de la première modification faite pendant l'attente : le lot gelé lit
+   `RecalculLe` de chaque ligne pour être recalculé à cette modification. Le nom revient à la main : la table repart seule.
+2. **Remise d'accord, page d'un propriétaire** (`source/renames.js`, logique dans `logic/renames.js`). L'entrée de l'export garde `refs`
+   (numéro Grist de chaque colonne envoyée ou lue par le filtre, `notedRefs`). `repairRenames()` (à l'affichage de l'écran des exports) et
+   `repairFrozen(exportIds)` (donné à la boucle : `startAutoCatchUp(onDone, { frozen: repairFrozen })`) : une colonne dont le numéro existe
+   encore sous un autre nom **et** reste dans les dépendances de `MajLe` (le témoin : Grist donne le numéro d'une colonne supprimée à la
+   suivante créée) est suivie ; sinon elle est tenue pour supprimée et quitte l'export. Un filtre suit sa colonne ; sa colonne supprimée,
+   rien n'est enregistré seul (la table attend « Modifier »). Aucun renvoi complet : la marque redevient positive au dégel et le rattrapage
+   renvoie ce qui a changé depuis. Grist ne recalcule pas une formule de déclenchement pour un renommage (vérifié, 1.7.23) : `thawMarks`
+   rend positive la marque d'une table dégelée à la main. **Tant qu'une table attend** (`readsMissing`), rien ne sort de la liste que suit
+   `MajLe` (`refreshMajLe` ne fait que l'agrandir) et `refreshOptions` laisse sa description : un hôte qui les appelle avec un schéma
+   et des lignes lus avant la remise d'accord ne défait ni le témoin ni l'export. Après `repairRenames`, relire l'état avant de continuer.
+3. **CIBLE** (`logic/renamed.js`). La description signée des colonnes dit `was` (anciens noms, `WAS_MAX`) : la colonne arrive dans la même
+   colonne d'ici, qui garde son nom (`followSourceRenames`, sans accord à demander même pour une réception qui demande), les versions d'avant
+   se lisent sous le nouveau nom (`columnAliases`, `expandRows`), l'historique de la carte le dit une fois. Une table que la SOURCE a gelée
+   rend `absent` dans son résultat (l'hôte l'affiche, syncPlus : `[data-absent]`, carte « incomplet »).
+
+En Échange, chacun garde le nom de sa colonne. L'export de retour dit `was` quand une colonne d'ici change de nom (`returnRenames`, reconnue
+à son nom chez l'autre, `as`) ; le document qui a renommé accepte encore l'ancien nom dans ce que l'autre lui a envoyé avant de l'apprendre
+(`exchangeColumns(sent, allowed, map, aliases)`, `aliasesFor` de `copyContext`) : sans cela, cette saisie était marquée sans effet et
+perdue (vu dans un vrai Grist). **Limites** : sans témoin (table de résumé, export sans `refs`, onglet d'avant qui a réécrit les dépendances)
+une colonne renommée est tenue pour supprimée ; un type changé avec le renommage est repris par l'export sans avis ; la table d'état ne sait
+rien d'une table gelée à la SOURCE.
+
+**Rattachement par plusieurs colonnes** (`logic/match-key.js`). `match` d'une destination : un nom, ou une liste d'au plus `MATCH_MAX` (3)
+noms (`matchColumns` lit les deux, `matchNote` écrit un nom seul quand il n'y en a qu'un : une note d'avant ne change pas). Une ligne d'ici
+sans clé n'est rattachée que si chaque colonne se lit comme celle de la ligne reçue (`matchKey`), aucune vide ; les doublons dits et
+« Fusionner les doublons » suivent la même règle.
+
+**Durée de conservation** (`logic/clean.js`, `target/forget.js`). `oubli` (jours, entier de 1 à 3 650) dans la note du journal, posé par
+`optionsNote({ oubli })` ; `RETAIN_DAYS` sont les choix de l'écran de syncPlus. `forgetOld`, appelé par le passage de recopie avec les lignes
+qu'il a déjà lues, vide au plus une fois par heure et par journal (`FORGET_MS`) ce que vide `cleanJournal`, pour les versions arrivées avant
+`retainCutoff` (`Sync_Recu`) ; les lignes vidées sont rescellées. L'historique d'une carte ne remonte pas avant cette heure. Sans `oubli` : rien.
+Jamais en Échange (ses valeurs servent à comparer).
+
+Essais : `tests/unit/renames.test.mjs`, `engine-renames.test.mjs`, `engine-thaw.test.mjs`, `match-key.test.mjs`, `engine-match.test.mjs`,
+`engine-clean.test.mjs` ; vrai Grist : `ONLY_RENAME=1` (sens unique, filtre, colonne supprimée, nom remis à la main, puis Échange des deux
+côtés : le gel ne s'essaie que là, le Grist en mémoire ne calcule aucune formule), `ONLY_MATCH=1`, `ONLY_CLEAN=1`.
+
 ## Ce que le moteur écrit dans un document
 
 - SOURCE : la table `<préfixe>Synchro` (une seule table technique), les colonnes `id_sync`, `MajLe`, `RecalculLe` de
   chaque table envoyée, des webhooks (via le port), des règles d'accès dont le mémo commence par « Synchro : ».
 - CIBLE : une table `<préfixe>Journal_<export>` par réception avec sa page et son formulaire, les tables de destination
   (colonne `id_sync`), des règles d'accès, des pièces jointes.
+- Sur demande seulement (5.10.0) : la table `<préfixe>Synchro_Etat` et sa page, dans le document qui reçoit.
+- Notes (options de `Synchro_Export`, de `Synchro_Ids` d'un journal, de `id_sync` d'une table reçue) : depuis la 5.9.0, les deux premières
+  portent la clé `ecrit` (marques des dernières écritures, sans secret ni donnée).
 - Tables internes lues ou écrites : `_grist_Tables`, `_grist_Tables_column`, `_grist_Views`, `_grist_Views_section`,
   `_grist_Views_section_field`, `_grist_Pages`, `_grist_Shares`, `_grist_ACLResources`, `_grist_ACLRules`,
   `_grist_Attachments`, `_grist_DocInfo` (lue ; écrite seulement par `alignDocFormat`, sur un geste d'un propriétaire).

@@ -50,6 +50,10 @@ export function setPort(next) {
   port = next;
 }
 
+// Le port du moment : un travail remis à plus tard (la relecture d'une note, voir note-keeper.js) s'assure par là qu'il parle
+// encore au même document.
+export const portNow = () => port;
+
 const current = () => {
   if (!port) throw new Error('port non branché (startEngine)');
   return port;
@@ -58,7 +62,7 @@ const call = name => (...args) => current()[name](...args);
 
 export const fetchRows = call('fetchRows');
 // Écritures demandées à Grist par cette page depuis son chargement (lots non vides) : la recopie s'en sert pour savoir si un passage
-// a écrit autre chose que l'ordinaire (voir « plainly », target/loop.js).
+// a écrit autre chose que l'ordinaire (voir « plainly », target/unpack.js).
 let applied = 0;
 export const applyCount = () => applied;
 export const apply = (actions, ...rest) => {

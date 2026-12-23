@@ -2,6 +2,20 @@
 
 Une version = une étiquette Git (`v0.1.0`). Une app avance sa référence au kit quand elle le décide ; chaque ligne ci-dessous dit ce qui change pour elle.
 
+## 0.54.0 : le moteur de partage 5.11.1, repris de Sync+ (la copie du kit était à la 5.8.0 ; règle du porteur de GFS, 23/12/2026 : « garder le kit propre et à jour pour chaque app qui l'utilise »)
+
+Sync+ a livré les moteurs **5.9.0**, **5.10.0**, **5.11.0** et **5.11.1** le 22/12 (syncPlus 0.31.9 à 0.33.1, commit `c6f24ca`) : la copie du kit passe de **5.8.0** à **5.11.1**, par `outils/reprendre-synchro.mjs`. Rien ne change pour une app qui n'importe pas `js/synchro/`. Le port garde ses vingt noms ; `CODE_FORMAT` (2) ne change pas. **Le texte des formules de `Synchro` a changé (5.11.0)** : `test/synchro-golden/formulas.json` est repris avec le dossier, et **tous les documents d'un Échange doivent avoir la même version**.
+
+- **5.9.0** : deux postes qui écrivent la même note (note SOURCE, note d'un journal) ne se l'effacent plus : une marque (clé `ecrit`, huit marques de huit caractères hexadécimaux au plus, ni secret ni donnée) et une relecture 1,5 s puis 10 s après (`note-keeper.js`). Une seule chose écrite de plus dans les documents : cette clé. **5.10.0** : une table d'état des réceptions **sur demande** (`status-table.js`, jamais créée d'office) que Grist calcule lui-même ; une page cachée reprend en secours une ligne reçue qui attend (`dueHidden`).
+- **5.11.0** : une colonne renommée ou supprimée dans la SOURCE n'envoie plus une colonne vide ni, pour un filtre « n'est pas l'une de », **toutes les lignes retenues** : la table attend (`absentes`, suivi `gel:<colonnes>`), la page du propriétaire remet l'export d'accord (`repairRenames`, `repairFrozen`), la CIBLE range la colonne renommée au même endroit (`followSourceRenames`). Rattachement par plusieurs colonnes (trois au plus), durée de conservation du journal (`oubli`, éteinte par défaut). **5.11.1** : `target/loop.js` coupé en `due.js`, `unpack.js`, `columns.js` et `pass-state.js` (consigne 009 de GFS, faite par Sync+) ; rien ne change dans ce que le moteur fait.
+- **Pour l'hôte (GFS)** : passer le gestionnaire des tables gelées, `startAutoCatchUp(onDone, { frozen: repairFrozen })` (`source/renames.js`), sinon une table gelée attend qu'un écran appelle `repairRenames()` ; relire l'état après `repairRenames`. GFS le fait (`js/sharing/sync-service.js`).
+
+### Dans le kit
+
+- **`outils/reprendre-synchro.mjs`** : l'essai des 200 caractères par ligne de Sync+ (`synchro-lines.test.mjs`) lit maintenant `js/synchro/` et non tout `js/`, sans `textes.js` (écrit par l'outil, des phrases).
+- **La dette datée de `test/hygiene.test.mjs` est vide** : `js/synchro/target/loop.js` fait 487 lignes de code (803 à la 5.8.0), la dette n'a plus de raison d'être.
+- **Version et essais** : `KIT_VERSION` dit `0.54.0` (`test/violations.test.mjs` le garde) ; 66 fichiers `test/synchro-*.test.mjs` (59 avant) ; suite du kit 1109 essais verts.
+
 ## 0.53.0 : `GfsLink.demander` et `GfsLink.onDemande` : demander à une autre app d'écrire chez elle (demande de Board+, décision du porteur de GFS, 23/12/2026)
 
 Board+ veut créer des événements dans Calendar+ : le courtier de GFS refuse à une app la table d'une autre (chaque app n'écrit que chez elle), et le porteur de GFS a dit oui à « Calendar+ crée l'événement ». Le contrat est écrit dans les contrats de GFS, 5.4 point 30, sur le modèle de `fabriquer` ; GFS le code (courtier, déclarations, file, délais).

@@ -374,7 +374,7 @@ startEngine({ port, prefix: 'GFS_' });   // une fois, avant tout appel ; le mêm
 - **Le préfixe** des tables que le moteur crée (`<préfixe>Synchro`, `<préfixe>Journal_<export>`, destinations proposées) : une majuscule puis des lettres, chiffres ou soulignés, 32 signes au plus ; vide par défaut. Deux documents qui s'envoient des données par un lien public ont le même préfixe. Les noms de colonnes (`Synchro_Export`, `id_sync`, `MajLe`…) sont le protocole entre deux documents.
 - **Les textes** que le moteur demande à l'hôte (`port.text(clé, valeurs)`) : `js/synchro/textes.js`, en français et en anglais ; l'hôte rend la clé elle-même quand il ne la connaît pas.
 - **Le mode d'emploi du moteur** : `js/synchro/README.md`. Sa version (`ENGINE_VERSION`) ne suit pas celle du kit ; elle est dite dans le journal ci-dessous.
-- **Les essais** (`test/synchro-*.test.mjs`, 59 fichiers) sont ceux de Sync+ pour son moteur (sauf ceux qui lisent un de ses écrans), dont un passage complet sur un Grist en mémoire (`test/synchro-fake.mjs`) ; `test/synchro-i18n.mjs` tient la place de son `format` de textes.
+- **Les essais** (`test/synchro-*.test.mjs`, 66 fichiers) sont ceux de Sync+ pour son moteur (sauf ceux qui lisent un de ses écrans), dont un passage complet sur un Grist en mémoire (`test/synchro-fake.mjs`) ; `test/synchro-i18n.mjs` tient la place de son `format` de textes.
 - **Mettre à jour la copie** : `node outils/reprendre-synchro.mjs <dépôt de Sync+>`, puis les essais, puis une ligne au journal. Seul GFS le fait ; les corrections qu'il y apporte, il les dit à Sync+ (sa page d'état), qui reprend la version du kit.
 
 ## La mise à jour des noms (module facultatif)

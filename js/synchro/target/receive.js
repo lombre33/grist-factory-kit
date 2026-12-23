@@ -13,6 +13,7 @@ import { APPLIED_COL, AUTHOR_COL, EXPORT_COL, LIST_COL, journalId, nowS } from '
 import { buildReply, buildWebhookUrl, parseFormLink, parseInvitation } from '../logic/codes.js';
 import { codeFacts, controlCode, linkKeys, newKeyPair, sameDoc } from '../logic/trust.js';
 import { foreignSync } from '../logic/strays.js';
+import { matchColumns, matchNote } from '../logic/match-key.js';
 import { keySlot, missingColumns, optionsNote, receivedJournals, receivedKey } from '../logic/received.js';
 import { canRevert, revertedNote, startRenf } from '../logic/reinforce.js';
 import { apply, docIdentity, fetchRows, isOwner, readSchema, shareInfo } from '../port.js';
@@ -30,6 +31,7 @@ import { checkDests } from './dest.js';
 // document qui invite (demandé à Grist, voir shareInfo) : `share` le décrit, et `backCode` est le code de
 // contrôle de l'envoi de retour.
 export async function readInvitation(text) {
+  /** @type {any} Ce que dit le code d'un autre document : contrôlé champ par champ par parseInvitation. */
   const invitation = parseInvitation(text, appVersion());
   const { origin } = await docIdentity();
   if (invitation.mode === 'public' && new URL(invitation.base).origin !== origin) throw new Error('otherInstance');
@@ -138,7 +140,7 @@ function receptionNote(invitation, plans, keys, before, { reserve, options }) {
     ...(invitation.renforce ? { renforce: true } : {}), ...(reserve !== false ? { reserve: true } : {}), ...(keys ? keyNote(invitation, keys) : {}),
     ...(mode === 'echange' ? {} : optionsNote(options || {})),
     tables: plans.map(p => ({
-      table: p.tb.table, dest: p.dest, columns: p.tb.columns, own: own(p), ...(p.map ? { map: p.map } : {}), ...(p.match ? { match: p.match } : {}),
+      table: p.tb.table, dest: p.dest, columns: p.tb.columns, own: own(p), ...(p.map ? { map: p.map } : {}), ...(matchColumns(p.match).length ? { match: matchNote(matchColumns(p.match)) } : {}),
       // Destination qui existait déjà, réception qui demande l'accord : sa première recopie attend un aperçu (voir adopt.js).
       ...(options && options.ask && mode !== 'echange' && mode !== 'public' && before.has(p.dest) ? { adopt: true } : {}),
     })),

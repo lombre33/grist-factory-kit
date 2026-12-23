@@ -5,20 +5,21 @@
 // notés dans la description de sa colonne Synchro_Export : des métadonnées, que le webhook
 // n'envoie pas. Synchro n'a pas de page : elle reste dans « Données source ».
 import {
-  EXPORT_COL, KIND, LIST_COL, LOT_COL, SIG_KEY, RECALC_COL, RESEND_COL, SCHEMA_COL, SYNC_TABLE, TABLE_COL, TRACK_COL, TYPE_COL, columnNote, noteAction, nowS, pool, randomHex,
+  EXPORT_COL, KIND, LIST_COL, LOT_COL, SIG_KEY, RECALC_COL, RESEND_COL, SCHEMA_COL, SYNC_TABLE, TABLE_COL, TRACK_COL, TYPE_COL, columnNote, nowS, pool, randomHex,
 } from '../logic/common.js';
 import { cleanLabel } from '../logic/codes.js';
 import { RECALC_SPEC, majleAction, prepareSourceActions, syncColumns, syncFormulas } from '../logic/formulas.js';
 import { summaryActions } from '../logic/summary.js';
-import { endNotice, exportRowsActions, exportTables, hooksOf, optionsActions } from '../logic/exports.js';
+import { endNotice, exportRowsActions, exportTables, hooksOf, optionsActions, readsMissing } from '../logic/exports.js';
 import { filterColumns } from '../logic/filters.js';
 import { docFormatOf } from '../logic/docformat.js';
 import { keptKeys, readKeys, signText } from '../logic/trust.js';
 import { foreignSync, ownsSync, strayColumns } from '../logic/strays.js';
 import { addEvent, docNameOf, dropDest, identifyHooks, isMemoToken, observeRows, putDest, setDocName, staleDest } from '../logic/notes.js';
-import { apply, docIdentity, fetchRows, listWebhooks, readSchema, renameWebhook, webhookConditions, withLock } from '../port.js';
+import { apply, fetchRows, listWebhooks, readSchema, renameWebhook, webhookConditions, withLock } from '../port.js';
 import { dropPages, isOnPage, removeTechnicalTables } from '../pages.js';
 import { moveNotes } from '../note-move.js';
+import { updateNote } from '../note-keeper.js';
 
 const SORT_COL = 'manualSort'; // colonne d'ordre que Grist donne à toute table (voir ensureSyncTable)
 
@@ -97,15 +98,11 @@ export const readSourceNote = schema => ({ exports: [], invitations: [], pauses:
 // Relit la note, la change (`change` rend la nouvelle note, voir logic/notes.js) et l'écrit. Une
 // seule lecture-modification-écriture à la fois entre les onglets du navigateur (le rattrapage, une
 // action et l'historique écrivent tous dans cette note : la dernière écriture ferait perdre l'autre).
-// Une note que `change` rend telle quelle n'est pas réécrite.
-export const updateSourceNote = change => withLock('gristsync-source-note', async () => {
-  const schema = await readSchema();
-  const column = exportColumn(schema);
-  if (!column) return;
-  const note = readSourceNote(schema);
-  const next = change(note);
-  if (next !== note) await apply([noteAction(column, next)]);
-});
+// Une note que `change` rend telle quelle n'est pas réécrite. Entre deux postes, rien ne retient l'autre :
+// l'écriture laisse sa marque et se vérifie un peu plus tard (voir note-keeper.js), sauf `light` (ce que
+// la page recalcule de toute façon, et qu'il ne faut pas rejouer plus tard avec une valeur périmée).
+const SOURCE_NOTE = { key: 'source', lock: 'gristsync-source-note', column: schema => exportColumn(schema), note: schema => readSourceNote(schema) };
+export const updateSourceNote = (change, { light = false } = {}) => updateNote(SOURCE_NOTE, change, { sure: !light });
 
 // Nom que la personne a donné à ce document, pour les invitations (voir setDocName) : le widget ne peut pas le lire
 // lui-même. `rememberDocName('')` l'efface.
@@ -135,7 +132,7 @@ export async function watchRows(note, counts, recipients) {
     .map(o => ({ ...o, warn: !o.entry.echange && !o.entry.retour && recipients(o.id) + (o.entry.public ? 1 : 0) > 0 }));
   const observe = base => observed.reduce((next, o) => observeRows(next, o.id, o.counts, now, o.warn) || next, base);
   if (observe(note) === note) return false;
-  await updateSourceNote(observe).catch(console.warn);
+  await updateSourceNote(observe, { light: true }).catch(console.warn); // une observation : la suivante la refait
   return true;
 }
 
@@ -225,10 +222,12 @@ export async function refreshMajLe(schema = null, rows = null) {
   schema ||= await readSchema();
   rows ||= await syncRows(schema);
   const sent = new Map(); // table -> colonnes envoyées par l'un de ses exports
+  const waiting = new Set(); // tables dont un export lit une colonne qui n'existe plus (voir readsMissing)
   for (const id of new Set(rows.map(r => r[EXPORT_COL]))) {
     // Une colonne de filtre compte aussi : une ligne qui entre dans le filtre doit partir.
     for (const { table, columns, filter } of exportTables(rows, id)) {
       sent.set(table, new Set([...(sent.get(table) || []), ...columns.map(c => c.id), ...filterColumns(filter)]));
+      if (schema.has(table) && readsMissing(schema.columns(table), { columns, filter })) waiting.add(table);
     }
   }
   const tables = [...sent].filter(([table]) => schema.has(table));
@@ -241,7 +240,7 @@ export async function refreshMajLe(schema = null, rows = null) {
     ...ordinary.flatMap(([table]) => (recalc(table) ? [] : prepareSourceActions(table, [RECALC_COL]))),
     ...ordinary.filter(([table]) => recalc(table) && (recalc(table).type !== RECALC_SPEC.type || recalc(table).formula !== RECALC_SPEC.formula))
       .map(([table]) => ['ModifyColumn', table, RECALC_COL, RECALC_SPEC]),
-    ...ordinary.map(([table, ids]) => majleAction(schema.columns(table), [...ids])).filter(Boolean),
+    ...ordinary.map(([table, ids]) => majleAction(schema.columns(table), [...ids], { keep: waiting.has(table) })).filter(Boolean),
     ...tables.filter(([table]) => summaryOf(table))
       .flatMap(([table, ids]) => summaryActions(table, schema.columns(table), summaryOf(table).by, [...ids], { refresh: true })),
   ];

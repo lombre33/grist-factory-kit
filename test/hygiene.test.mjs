@@ -64,9 +64,10 @@ test('chaque accès au stockage du navigateur est dans un try/catch', () => {
   }
 });
 
-// Dette datée (22/12/2026) : un fichier du moteur de Sync+ (copié tel quel, js/synchro/) qui dépasse les 600 lignes de code à son arrivée dans le kit. La liste ne peut que baisser : un fichier qui grandit, ou qui
-// passe sous 600 sans que sa ligne soit retirée, fait échouer l'essai. Le couper est l'affaire de Sync+ (consigne 009 de GFS) ; la copie du kit n'est pas retouchée ici.
-const DEBT = { 'js/synchro/target/loop.js': 803 };
+// Dette datée : un fichier du moteur de Sync+ (copié tel quel, js/synchro/) qui dépasse les 600 lignes de code à son arrivée dans le kit. La liste ne peut que baisser : un fichier qui grandit, ou qui passe sous 600
+// sans que sa ligne soit retirée, fait échouer l'essai. Le couper est l'affaire de Sync+ (consigne de GFS) ; la copie du kit n'est pas retouchée ici. Vide depuis le 23/12/2026 (moteur 5.11.1 : `target/loop.js`, 803
+// lignes de code à la 5.8.0, coupé par Sync+ en `due.js`, `unpack.js`, `columns.js` et `pass-state.js`, consigne 009).
+const DEBT = {};
 
 test('aucun fichier ne dépasse 600 lignes (le seuil de l\'outil d\'audit compte les lignes de code : celles-ci les comptent toutes, sauf le moteur de partage repris de Sync+, js/synchro/, dont seules les lignes de code sont comptées, comme l\'outil)', () => {
   for (const { file, text } of [...sources, ...sheets]) {

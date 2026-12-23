@@ -1,9 +1,10 @@
 // Les textes que le moteur de partage (js/synchro/) demande à son hôte par `port.text(clé, valeurs)`, en français et en anglais : `error.<code>` pour les erreurs prévues, `diag.*` pour le diagnostic à copier, `recv.*` pour ce qu'il écrit
-// dans le document. Repris de i18n/fr.json et i18n/en.json de Sync+ (commit fbfa9de, moteur 5.8.0) par outils/reprendre-synchro.mjs ; l'hôte rend la clé elle-même quand il ne la connaît pas.
+// dans le document. Repris de i18n/fr.json et i18n/en.json de Sync+ (commit c6f24ca, moteur 5.11.1) par outils/reprendre-synchro.mjs ; l'hôte rend la clé elle-même quand il ne la connaît pas.
 export const TEXTES = Object.freeze({
   fr: Object.freeze({
     "recv.archive.col": "Supprimée à la source",
     "recv.lock.waiting": "En lecture seule : la recopie attend qu’un propriétaire ouvre cette page.",
+    "diag.l.absent": "Tables en attente à la SOURCE (colonne absente)",
     "error.revertNone": "Cette réception n’a rien à défaire : le renforcement est fini ou n’a pas commencé.",
     "error.reinforceNot": "Ce destinataire ne peut pas être renforcé ici (Échange, lien public, envoi coupé ou export introuvable).",
     "error.reinforceOtherDoc": "Cette réponse vient d’un autre document que celui de ce destinataire : un renforcement doit venir du même document.",
@@ -48,6 +49,7 @@ export const TEXTES = Object.freeze({
     "error.syncTableForeign": "Une table nommée Synchro existe déjà dans ce document, et le widget ne reprend pas celle de quelqu’un d’autre : l’onglet Envoyer propose de la renommer. Faites-le, puis recommencez.",
     "error.exchangeSummary": "Un Échange ne peut pas compter de table de résumé ({tables}) : Grist la calcule, le retour de l’autre document ne pourrait pas s’y recopier. Envoyez-la dans un export à sens unique.",
     "error.noPageForTable": "Cette table n’a pas de page dans le document : ajoutez le widget à la page de votre choix (« Ajouter un widget à la page », « Personnalisée »), il recopie toutes les réceptions du document.",
+    "error.statusTableForeign": "Une table nommée « Synchro_Etat » existe déjà dans ce document et n’est pas celle du widget : renommez-la (dans « Données source », cliquez sur son nom), puis recommencez.",
     "error.badWidgetUrl": "L’adresse de ce widget n’est pas lisible : ajoutez-le à la page à la main (« Ajouter un widget à la page », « Personnalisée »).",
     "error.tooLarge": "Un envoi dépasse la taille permise par Grist (1 Mo). Le widget vide la file et renvoie tout de lui-même : gardez cette page ouverte.",
     "error.formLink": "Ce lien n’a pas la forme attendue : https://<instance>/o/<équipe>/forms/<clé>/<numéro>.",
@@ -151,6 +153,7 @@ export const TEXTES = Object.freeze({
   en: Object.freeze({
     "recv.archive.col": "Deleted at the source",
     "recv.lock.waiting": "Read-only: copying waits for an owner to open this page.",
+    "diag.l.absent": "Tables waiting at the SOURCE (missing column)",
     "error.revertNone": "This reception has nothing to undo: the strengthening is finished or has not started.",
     "error.reinforceNot": "This recipient cannot be strengthened here (Exchange, public link, cut off or export not found).",
     "error.reinforceOtherDoc": "This reply comes from a different document than this recipient’s: a strengthening must come from the same document.",
@@ -195,6 +198,7 @@ export const TEXTES = Object.freeze({
     "error.syncTableForeign": "A table named Synchro already exists in this document, and the widget does not take over someone else’s: the Send tab offers to rename it. Do so, then try again.",
     "error.exchangeSummary": "An Exchange cannot include a summary table ({tables}): Grist calculates it, so the other document’s return could not be copied into it. Send it in a one-way export instead.",
     "error.noPageForTable": "This table has no page in the document: add the widget to the page of your choice (“Add widget to page”, “Custom”), it copies all the receptions of the document.",
+    "error.statusTableForeign": "A table named “Synchro_Etat” already exists in this document and is not the widget’s: rename it (in “Raw data”, click its name), then try again.",
     "error.badWidgetUrl": "This widget’s address cannot be read: add it to the page by hand (“Add widget to page”, “Custom”).",
     "error.tooLarge": "A delivery exceeds the size Grist allows (1 MB). The widget clears the queue and resends everything on its own: keep this page open.",
     "error.formLink": "This link does not have the expected form: https://<instance>/o/<team>/forms/<key>/<number>.",

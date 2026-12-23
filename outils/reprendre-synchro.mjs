@@ -61,7 +61,12 @@ for (const name of readdirSync(tests).sort()) {
     .replace("const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');", "const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');")
     .replace("sources(join(ROOT, 'js'))", "sources(join(ROOT, 'js', 'synchro'))")
     // Le test du port de Sync+ lit son fichier `js/sync-port.js`, qui n'est pas dans le kit : le port de l'hôte (GFS) a ses propres essais.
-    .replace(/test\('le port de (?:Sync\+|syncPlus) a la forme[\s\S]*?\n\}\);\n\n/, '');
+    .replace(/test\('le port de (?:Sync\+|syncPlus) a la forme[\s\S]*?\n\}\);\n\n/, '')
+    // La règle des 200 caractères par ligne (5.9.0 et suivantes) est celle du moteur : dans le kit, elle lit `js/synchro/`, pas tout `js/` (les lignes des autres modules du kit ont leurs propres règles).
+    .replace("scripts(join(ROOT, 'js'))", "scripts(join(ROOT, 'js', 'synchro'))")
+    .replace('aucune ligne de js/ ne dépasse', 'aucune ligne de js/synchro/ ne dépasse')
+    // `textes.js` est écrit par cet outil à partir des phrases de Sync+ (des chaînes longues, permises : elles vivent chez Sync+ dans des fichiers JSON que cet essai ne lit pas).
+    .replace("entry.name.endsWith('.js')", "entry.name.endsWith('.js') && entry.name !== 'textes.js'");
   writeFileSync(join(KIT, 'test', target), byNumber(rewritten));
   copied += 1;
 }

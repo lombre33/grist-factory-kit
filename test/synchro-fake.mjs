@@ -5,6 +5,7 @@
 // (engine/port.js) qui n'a rien de commun avec celui de syncPlus.
 import { schemaFrom } from '../js/synchro/logic/schema.js';
 import { parseWebhookUrl } from '../js/synchro/logic/codes.js';
+import { setNoteChecks } from '../js/synchro/note-keeper.js';
 
 export function fakeDoc({ docId = 'abcdefghijkl', email = 'test@fake.local', name = 'Document d\'essai', locale = 'en-US', currency = '' } = {}) {
   const tables = new Map(); // tableId -> { id, columns: [{ id, colId, ... }], rows: [{ id, ... }], next }
@@ -139,6 +140,27 @@ export function fakeDoc({ docId = 'abcdefghijkl', email = 'test@fake.local', nam
           }
         }
         for (const row of table.rows) delete row[args[0]];
+        // Comme Grist (vérifié en 1.7.23) : le numéro de la colonne sort des colonnes que suit une formule de déclenchement
+        // (recalcDeps), et la prochaine colonne créée reprend le plus petit numéro libre après le plus grand qui reste.
+        if (gone) {
+          for (const c of columnRows()) {
+            if (!Array.isArray(c.recalcDeps) || !c.recalcDeps.includes(gone.id)) continue;
+            const left = c.recalcDeps.slice(1).filter(r => r !== gone.id);
+            c.recalcDeps = left.length ? ['L', ...left] : null;
+          }
+          nextColumn = Math.max(0, ...columnRows().map(c => c.id)) + 1;
+        }
+        return null;
+      }
+      // Colonne renommée : son numéro et ses valeurs restent, les formules de déclenchement la suivent toujours (recalcDeps garde son numéro).
+      case 'RenameColumn': {
+        const table = need(tableId);
+        const column = table.columns.find(c => c.colId === args[0]);
+        if (!column) throw new Error(`Column not found "${args[0]}"`);
+        if (table.columns.some(c => c.colId === args[1])) throw new Error(`Column already exists "${args[1]}"`);
+        column.colId = args[1];
+        if (column.label === args[0]) column.label = args[1];
+        for (const row of table.rows) { row[args[1]] = row[args[0]]; delete row[args[0]]; }
         return null;
       }
       // Règle de mise en forme conditionnelle d'une colonne (au niveau de la colonne) : sa colonne cachée, sans formule.
@@ -285,7 +307,10 @@ const TEAM = '/o/equipe';
 // hors du document (webhooks et formulaires publiés) ; avec, voir fakeWorld.
 // `compare` : Grist dit ce qui a changé (docChanges), comme à qui peut lire tout le document ; sinon il refuse, comme à un éditeur.
 // `pick` : la lecture de quelques lignes (pickRows) répond ; faux : le port ne l'a pas (un port d'avant).
-export function fakePort(doc, { owner = true, world = null, compare = false, pick = true } = {}) {
+// `noteChecks` : délais (ms) des relectures d'une note après une écriture qui compte (note-keeper.js) ; aucune par défaut, pour
+// qu'une relecture ne tombe pas au milieu de l'essai suivant (un essai qui les veut donne `[0, 0]` et attend `noteChecks()`).
+export function fakePort(doc, { owner = true, world = null, compare = false, pick = true, noteChecks = [] } = {}) {
+  setNoteChecks(noteChecks);
   const prefs = new Map();
   const unsupported = name => async () => { throw new Error(`fake : ${name} n'est pas gérée`); };
   const abroad = world ? world.hooksOf(doc) : null;
